@@ -26,14 +26,15 @@ class ActiveSessionPage extends StatelessWidget {
         Wrap(spacing: 7, runSpacing: 7, children: [for (final cap in session.caps) RDeskStatusBadge(label: cap.toUpperCase(), color: cap == 'camera' ? const Color(0xFFE17878) : const Color(0xFF55D6A5))]),
       ])),
       if (host?.caps.contains('camera') == true) RDeskPanel(child: ValueListenableBuilder<bool>(
-        valueListenable: host!.captureReady,
+        valueListenable: host!.cameraReady,
         builder: (_, ready, __) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          RDeskSectionTitle('Camera controls', trailing: RDeskStatusBadge(label: ready ? 'LIVE' : 'STARTING', color: ready ? const Color(0xFFE17878) : const Color(0xFFE6B65C))),
-          Text(ready ? 'Camera streaming is active. Android privacy indicators remain visible.' : 'Waiting for camera permission and stream startup.'),
+          RDeskSectionTitle('Camera controls', trailing: RDeskStatusBadge(label: ready ? 'LIVE' : 'STOPPED', color: ready ? const Color(0xFFE17878) : const Color(0xFFE6B65C))),
+          Text(ready ? 'Camera streaming is active. Android privacy indicators remain visible.' : 'Camera is stopped or unavailable. Screen sharing can continue independently.'),
           const SizedBox(height: 12),
-          SizedBox(width: double.infinity, child: FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: const Color(0xFF9E4148), foregroundColor: Colors.white), onPressed: () => host.end('stopped_by_device_user'), icon: const Icon(Icons.stop_circle_outlined), label: const Text('Stop camera stream'))),
+          SizedBox(width: double.infinity, child: FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: const Color(0xFF9E4148), foregroundColor: Colors.white), onPressed: ready ? host.stopCamera : null, icon: const Icon(Icons.stop_circle_outlined), label: const Text('Stop camera only'))),
         ]),
       )),
+
       RDeskPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const RDeskSectionTitle('File transfer'),
         if (session.files == null) const Text('File channel is not ready yet.') else ValueListenableBuilder<String>(valueListenable: session.files!.status, builder: (_, status, __) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

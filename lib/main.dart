@@ -263,17 +263,14 @@ class IncomingCard extends StatefulWidget {
 }
 
 class _IncomingCardState extends State<IncomingCard> {
-  late final Set<String> _caps = {
-    for (final cap in widget.req.caps)
-      if (!(widget.req.caps.contains('camera') && (cap == 'view' || cap == 'control'))) cap,
-  };
+  late final Set<String> _caps = {...widget.req.caps};
   late bool _rememberCamera = widget.state.hasCameraConsent(widget.req.fromId, widget.req.fromPub);
   static const _label = {
     'view': 'See my screen',
     'control': 'Control my device',
     'files': 'Transfer files',
     'clipboard': 'Share clipboard',
-    'camera': 'Live camera view (screen sharing will be off)',
+    'camera': 'Live camera view (can run alongside screen sharing)',
   };
 
   @override
@@ -305,11 +302,6 @@ class _IncomingCardState extends State<IncomingCard> {
           onChanged: (v) => setState(() {
             if (v == true) {
               _caps.add(c);
-              if (c == 'camera') {
-                _caps.remove('view');
-                _caps.remove('control');
-              }
-              if (c == 'view' || c == 'control') _caps.remove('camera');
             } else {
               _caps.remove(c);
             }

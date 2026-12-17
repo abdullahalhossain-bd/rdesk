@@ -25,11 +25,24 @@ class _ViewerScreenState extends State<ViewerScreen> {
   Offset? _start;
   Offset? _last;
   DateTime? _startAt;
+  late bool _cameraMode;
 
-  bool get _cameraMode => widget.session.caps.contains('camera');
+  bool get _hasBothSources =>
+      widget.session.caps.contains('view') && widget.session.caps.contains('camera');
+  RTCVideoRenderer get _activeRenderer =>
+      _cameraMode ? widget.session.cameraRenderer : widget.session.renderer;
+  ValueListenable<bool> get _activeTrack =>
+      _cameraMode ? widget.session.hasCameraTrack : widget.session.hasScreenTrack;
+
+  @override
+  void initState() {
+    super.initState();
+    _cameraMode = !widget.session.caps.contains('view') &&
+        widget.session.caps.contains('camera');
+  }
 
   Offset? _norm(Offset p, Size box) {
-    final v = widget.session.renderer.value;
+    final v = _activeRenderer.value;
     if (v.width == 0 || v.height == 0) return null;
     final scale = math.min(box.width / v.width, box.height / v.height);
     final w = v.width * scale, h = v.height * scale;
@@ -56,6 +69,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
           child: Column(
             children: [
               _header(),
+              if (_hasBothSources) _sourceSwitcher(),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
@@ -135,6 +149,26 @@ class _ViewerScreenState extends State<ViewerScreen> {
       ),
     );
   }
+
+  Widget _sourceSwitcher() => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+        child: Row(children: [
+          Expanded(
+            child: SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, icon: Icon(Icons.screen_share_outlined), label: Text('Screen')),
+                ButtonSegment(value: true, icon: Icon(Icons.camera_alt_outlined), label: Text('Camera')),
+              ],
+              selected: {_cameraMode},
+              onSelectionChanged: (value) => setState(() {
+                _cameraMode = value.first;
+                _start = null;
+                _last = null;
+              }),
+            ),
+          ),
+        ]),
+      );
 
   Widget _connectionBadge() => ValueListenableBuilder<String>(
         valueListenable: widget.session.quality,
@@ -221,14 +255,14 @@ class _ViewerScreenState extends State<ViewerScreen> {
             fit: StackFit.expand,
             children: [
               ValueListenableBuilder<RTCVideoValue>(
-                valueListenable: s.renderer,
+                valueListenable: _activeRenderer,
                 builder: (_, __, ___) => RTCVideoView(
-                  s.renderer,
+                  _activeRenderer,
                   objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
                 ),
               ),
               ValueListenableBuilder<bool>(
-                valueListenable: s.hasVideoTrack,
+                valueListenable: _activeTrack,
                 builder: (_, hasVideo, __) => hasVideo
                     ? const SizedBox.shrink()
                     : _waitingOverlay(),

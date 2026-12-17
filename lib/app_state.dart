@@ -502,13 +502,9 @@ class AppState extends ChangeNotifier {
     final request = incoming;
     if (request == null) return;
 
-    // Camera sharing is a separate, view-only session. Never combine it with
-    // screen viewing or remote touch control, even for older clients.
+    // Camera and screen/control are independent approved capabilities. The owner
+    // still explicitly accepts each incoming session before any capture starts.
     final approvedCaps = {...caps};
-    if (approvedCaps.contains('camera')) {
-      approvedCaps.remove('view');
-      approvedCaps.remove('control');
-    }
 
     if (approvedCaps.contains('camera') && rememberCamera && request.trusted) {
       cameraConsents.add(_peerConsentKey(request.fromId, request.fromPub));

@@ -134,8 +134,10 @@ abstract class RtcSession {
 class HostSession extends RtcSession {
   HostSession(super.sig, super.identity, super.sessionId, super.peerPub, super.caps, super.onEnded);
 
-  MediaStream? _stream;
+  MediaStream? _screenCapture, _cameraCapture, _screenStream, _cameraStream;
   final captureReady = ValueNotifier<bool>(false);
+  final screenReady = ValueNotifier<bool>(false);
+  final cameraReady = ValueNotifier<bool>(false);
   final _ready = Completer<void>();
   int _msgCount = 0;
   Timer? _rateTimer;
@@ -154,35 +156,52 @@ class HostSession extends RtcSession {
         }
       };
       _rateTimer = Timer.periodic(const Duration(seconds: 1), (_) => _msgCount = 0);
-      // Camera and screen capture are mutually exclusive session modes.
-      // getUserMedia triggers Android's runtime camera permission prompt.
-      if (caps.contains('camera')) {
-        _stream = await navigator.mediaDevices.getUserMedia({
-          'audio': false,
-          'video': {
-            'facingMode': 'environment',
-            'width': {'ideal': 1280},
-            'height': {'ideal': 720},
-            'frameRate': {'ideal': 24, 'max': 30},
-          },
-        });
-      } else {
-        // Request Android consent first, then start the required mediaProjection
-        // foreground service before the plugin obtains the MediaProjection token.
+      // Independent captures: camera failure does not interrupt screen control.
+      if (caps.contains('view')) {
         final granted = await Helper.requestCapturePermission();
         if (!granted) throw StateError('Screen capture permission was denied');
         await Native.startProjectionService();
-        _stream = await navigator.mediaDevices.getDisplayMedia({'video': true, 'audio': false});
+        _screenCapture = await navigator.mediaDevices.getDisplayMedia({'video': true, 'audio': false});
+        _screenStream = await createLocalMediaStream('rdesk-screen');
+        for (final track in _screenCapture!.getVideoTracks()) {
+          await _screenStream!.addTrack(track);
+          track.onEnded = () => end('capture_stopped');
+        }
+        screenReady.value = _screenStream!.getVideoTracks().isNotEmpty;
       }
-      for (final t in _stream!.getVideoTracks()) {
-        t.onEnded = () => end('capture_stopped');
+      if (caps.contains('camera')) {
+        try {
+          _cameraCapture = await navigator.mediaDevices.getUserMedia({
+            'audio': false,
+            'video': {
+              'facingMode': 'environment',
+              'width': {'ideal': 1280},
+              'height': {'ideal': 720},
+              'frameRate': {'ideal': 24, 'max': 30},
+            },
+          });
+          _cameraStream = await createLocalMediaStream('rdesk-camera');
+          for (final track in _cameraCapture!.getVideoTracks()) {
+            await _cameraStream!.addTrack(track);
+            track.onEnded = () => cameraReady.value = false;
+          }
+          cameraReady.value = _cameraStream!.getVideoTracks().isNotEmpty;
+        } catch (e, st) {
+          debugPrint('RDesk camera startup failed: $e\\n$st');
+          if (!screenReady.value) rethrow;
+          cameraReady.value = false;
+        }
+      }
+      if (!screenReady.value && !cameraReady.value) {
+        throw StateError('No requested video source could be started');
       }
       if (_controlOn) await Native.setControlEnabled(true);
       captureReady.value = true;
-      _ready.complete();
+      if (!_ready.isCompleted) _ready.complete();
     } catch (e, st) {
-      debugPrint('RDesk capture startup failed: $e\n$st');
-      await end(caps.contains('camera') ? 'camera_permission_denied_or_unavailable' : 'capture_denied');
+      debugPrint('RDesk capture startup failed: $e\\n$st');
+      if (!_ready.isCompleted) _ready.complete();
+      await end(caps.contains('view') ? 'capture_denied' : 'camera_permission_denied_or_unavailable');
     }
   }
 
@@ -197,8 +216,15 @@ class HostSession extends RtcSession {
       return;
     }
     await setRemote(m['sdp'] as String, 'offer');
-    for (final t in _stream!.getTracks()) {
-      await pc!.addTrack(t, _stream!);
+    if (_screenStream != null) {
+      for (final track in _screenStream!.getVideoTracks()) {
+        await pc!.addTrack(track, _screenStream!);
+      }
+    }
+    if (_cameraStream != null) {
+      for (final track in _cameraStream!.getVideoTracks()) {
+        await pc!.addTrack(track, _cameraStream!);
+      }
     }
     final answer = await pc!.createAnswer();
     await pc!.setLocalDescription(answer);
@@ -211,7 +237,7 @@ class HostSession extends RtcSession {
       final j = jsonDecode(m.text) as Json;
       if (j['k'] == 'cameraSwitch') {
         if (!caps.contains('camera')) return;
-        final track = _stream?.getVideoTracks().firstOrNull;
+        final track = _cameraStream?.getVideoTracks().firstOrNull;
         if (track != null) unawaited(_switchCamera(track));
         return;
       }
@@ -244,18 +270,40 @@ class HostSession extends RtcSession {
     }
   }
 
+  Future<void> stopCamera() async {
+    cameraReady.value = false;
+    for (final track in _cameraStream?.getTracks() ?? <MediaStreamTrack>[]) {
+      try { await track.stop(); } catch (_) {}
+    }
+    try { await _cameraStream?.dispose(); } catch (_) {}
+    try { await _cameraCapture?.dispose(); } catch (_) {}
+    _cameraStream = null;
+    _cameraCapture = null;
+    captureReady.value = screenReady.value;
+  }
+
   @override
   Future<void> onClose() async {
-    // Release any pending SDP handler waiting for screen/camera capture.
     if (!_ready.isCompleted) _ready.complete();
     _rateTimer?.cancel();
     captureReady.value = false;
+    screenReady.value = false;
+    cameraReady.value = false;
     await Native.setControlEnabled(false);
     await Native.stopProjectionService();
-    for (final t in _stream?.getTracks() ?? <MediaStreamTrack>[]) {
-      await t.stop();
+    for (final stream in [_screenStream, _cameraStream, _screenCapture, _cameraCapture]) {
+      for (final track in stream?.getTracks() ?? <MediaStreamTrack>[]) {
+        try { await track.stop(); } catch (_) {}
+      }
+      try { await stream?.dispose(); } catch (_) {}
     }
-    await _stream?.dispose();
+    _screenStream = null;
+    _cameraStream = null;
+    _screenCapture = null;
+    _cameraCapture = null;
+    captureReady.dispose();
+    screenReady.dispose();
+    cameraReady.dispose();
   }
 }
 
@@ -264,20 +312,26 @@ class ViewerSession extends RtcSession {
   ViewerSession(super.sig, super.identity, super.sessionId, super.peerPub, super.caps, super.onEnded);
 
   final renderer = RTCVideoRenderer();
+  final cameraRenderer = RTCVideoRenderer();
   MediaStream? _remoteStream;
   Timer? _connectTimeout;
   Timer? _videoTimeout;
   final hasVideoTrack = ValueNotifier<bool>(false);
+  final hasScreenTrack = ValueNotifier<bool>(false);
+  final hasCameraTrack = ValueNotifier<bool>(false);
 
   Future<void> start(Json? turn) async {
     try {
       await renderer.initialize();
+      await cameraRenderer.initialize();
       await makePc(turn);
       connected.addListener(() {
         if (connected.value) {
           _connectTimeout?.cancel();
           _videoTimeout ??= Timer(const Duration(seconds: 25), () {
-            if (!hasVideoTrack.value && !ended) end('video_track_timeout');
+            final gotExpected = (caps.contains('view') && hasScreenTrack.value) ||
+                (caps.contains('camera') && hasCameraTrack.value);
+            if (!gotExpected && !ended) end('video_track_timeout');
           });
         }
       });
@@ -286,8 +340,30 @@ class ViewerSession extends RtcSession {
       });
       pc!.onTrack = (e) async {
         if (e.track.kind != 'video' || ended) return;
-        hasVideoTrack.value = true;
-        _videoTimeout?.cancel();
+        final stream = e.streams.isNotEmpty ? e.streams.first : null;
+        final isCamera = stream?.id == 'rdesk-camera';
+        final target = isCamera ? cameraRenderer : renderer;
+        if (stream != null) {
+          target.srcObject = stream;
+        } else {
+          _remoteStream ??= await createLocalMediaStream('rdesk-remote');
+          await _remoteStream!.addTrack(e.track);
+          target.srcObject = _remoteStream;
+        }
+        if (isCamera) {
+          hasCameraTrack.value = true;
+          e.track.onEnded = () {
+            hasCameraTrack.value = false;
+            hasVideoTrack.value = hasScreenTrack.value;
+          };
+        } else {
+          hasScreenTrack.value = true;
+          e.track.onEnded = () {
+            hasScreenTrack.value = false;
+            hasVideoTrack.value = hasCameraTrack.value;
+          };
+        }
+        hasVideoTrack.value = hasScreenTrack.value || hasCameraTrack.value;        _videoTimeout?.cancel();
         if (e.streams.isNotEmpty) {
           renderer.srcObject = e.streams.first;
         } else {
@@ -300,9 +376,12 @@ class ViewerSession extends RtcSession {
       ctl = await pc!.createDataChannel('ctl', RTCDataChannelInit()..ordered = true);
       final f = await pc!.createDataChannel('file', RTCDataChannelInit()..ordered = true);
       files = FileTransfer(f, allowed: caps.contains('files'));
-      await pc!.addTransceiver(
+      final slots = (caps.contains('view') ? 1 : 0) + (caps.contains('camera') ? 1 : 0);
+      for (var i = 0; i < slots; i++) {
+        await pc!.addTransceiver(
           kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
           init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly));
+      }
       final offer = await pc!.createOffer();
       await pc!.setLocalDescription(offer);
       await sig.sendSdp(identity, sessionId, 'offer', offer.sdp!);
@@ -338,10 +417,16 @@ class ViewerSession extends RtcSession {
     _connectTimeout?.cancel();
     _videoTimeout?.cancel();
     hasVideoTrack.value = false;
+    hasScreenTrack.value = false;
+    hasCameraTrack.value = false;
     renderer.srcObject = null;
+    cameraRenderer.srcObject = null;
     await _remoteStream?.dispose();
     _remoteStream = null;
     await renderer.dispose();
+    await cameraRenderer.dispose();
     hasVideoTrack.dispose();
+    hasScreenTrack.dispose();
+    hasCameraTrack.dispose();
   }
 }
