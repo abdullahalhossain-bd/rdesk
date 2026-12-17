@@ -247,6 +247,9 @@ class AppState extends ChangeNotifier {
       deviceId: deviceId ?? idMatch?.group(0),
       sessionId: sessionId,
     );
+    // Security audit is intentionally error/warning-only.
+    // Successful and routine activity belongs in the regular activity history.
+    if (outcome != 'warning') return;
     final previousHash = audit.isEmpty ? '' : audit.first.hash;
     audit.insert(0, event.sealed(previousHash));
     if (audit.length > 200) {
