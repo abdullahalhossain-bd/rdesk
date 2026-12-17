@@ -70,7 +70,7 @@ class SignalingClient {
 
       _subscription = ch.stream.listen(
         (raw) {
-          _handleMessage(raw, ch, ready, fail, (next) => stage = next);
+          _handleMessage(raw, ch, ready, fail, (next) { stage = next; });
         },
         onDone: () => fail(StateError('WebSocket connection closed')),
         onError: (Object error) => fail(error),
