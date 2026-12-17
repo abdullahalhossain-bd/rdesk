@@ -49,11 +49,8 @@ class _HomePageState extends State<HomePage> {
         return ListView(padding: EdgeInsets.fromLTRB(wide ? 28 : 18, 18, wide ? 28 : 18, 30), children: [
           RDeskPageHeader(eyebrow: 'REMOTE ACCESS / OVERVIEW', title: 'Device console', subtitle: 'Your identity, connections and access controls.', trailing: RDeskStatusBadge(label: online ? 'ONLINE' : connecting ? 'CONNECTING' : 'OFFLINE', color: status, icon: online ? Icons.wifi : connecting ? Icons.sync : Icons.cloud_off_outlined)),
           if (wide)
-            GridView.count(crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisSpacing: 14, childAspectRatio: 1.65, children: items.take(2).toList())
-          else ...items.take(2),
-          if (wide)
-            GridView.count(crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisSpacing: 14, childAspectRatio: 1.48, children: items.skip(2).toList())
-          else ...items.skip(2),
+            Wrap(spacing: 14, runSpacing: 0, children: [for (final item in items) SizedBox(width: (constraints.maxWidth - 14) / 2, child: item)])
+          else ...items,
         ]);
       });
     },
