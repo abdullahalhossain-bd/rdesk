@@ -75,32 +75,34 @@ ThemeData _rdeskTheme(Brightness brightness) {
 
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  final state = AppState();
-
-  // Flutter framework errors (widget build/layout/paint callbacks).
-  FlutterError.onError = (details) {
-    FlutterError.presentError(details);
-    unawaited(state.recordCrash(
-      details.exception,
-      details.stack ?? StackTrace.current,
-      source: 'Flutter framework',
-    ));
-  };
-
-  // Unhandled errors reported by the platform dispatcher.
-  ui.PlatformDispatcher.instance.onError = (error, stack) {
-    unawaited(state.recordCrash(error, stack, source: 'Platform dispatcher'));
-    return true;
-  };
-
-  // Uncaught asynchronous errors in startup and app futures.
+  AppState? state;
   await runZonedGuarded<Future<void>>(() async {
-    await state.init();
-    runApp(RdeskApp(state: state));
+    WidgetsFlutterBinding.ensureInitialized();
+    state = AppState();
+    final appState = state!;
+
+    FlutterError.onError = (details) {
+      FlutterError.presentError(details);
+      unawaited(appState.recordCrash(
+        details.exception,
+        details.stack ?? StackTrace.current,
+        source: 'Flutter framework',
+      ));
+    };
+
+    ui.PlatformDispatcher.instance.onError = (error, stack) {
+      unawaited(appState.recordCrash(error, stack, source: 'Platform dispatcher'));
+      return true;
+    };
+
+    await appState.init();
+    runApp(RdeskApp(state: appState));
   }, (error, stack) {
-    unawaited(state.recordCrash(error, stack, source: 'Uncaught async zone'));
-  })!;
+    final current = state;
+    if (current != null) {
+      unawaited(current.recordCrash(error, stack, source: 'Uncaught async zone'));
+    }
+  });
 }
 
 class RdeskApp extends StatelessWidget {
