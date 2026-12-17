@@ -12,6 +12,7 @@ class RDeskPageHeader extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 22),
       child: LayoutBuilder(builder: (context, constraints) {
+        final colors = Theme.of(context).colorScheme;
         final heading = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
