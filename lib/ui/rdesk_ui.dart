@@ -9,7 +9,6 @@ class RDeskPageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 22),
       child: LayoutBuilder(builder: (context, constraints) {

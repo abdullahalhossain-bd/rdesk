@@ -31,7 +31,7 @@ class ActiveSessionPage extends StatelessWidget {
           RDeskSectionTitle('Camera controls', trailing: RDeskStatusBadge(label: ready ? 'LIVE' : 'STARTING', color: ready ? const Color(0xFFE17878) : const Color(0xFFE6B65C))),
           Text(ready ? 'Camera streaming is active. Android privacy indicators remain visible.' : 'Waiting for camera permission and stream startup.'),
           const SizedBox(height: 12),
-          SizedBox(width: double.infinity, child: FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: const Color(0xFF9E4148), foregroundColor: Colors.white), onPressed: () => host!.end('stopped_by_device_user'), icon: const Icon(Icons.stop_circle_outlined), label: const Text('Stop camera stream'))),
+          SizedBox(width: double.infinity, child: FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: const Color(0xFF9E4148), foregroundColor: Colors.white), onPressed: () => host.end('stopped_by_device_user'), icon: const Icon(Icons.stop_circle_outlined), label: const Text('Stop camera stream'))),
         ]),
       )),
       RDeskPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
