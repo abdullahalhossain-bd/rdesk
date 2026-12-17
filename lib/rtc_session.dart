@@ -271,6 +271,9 @@ class HostSession extends RtcSession {
   }
 
   Future<void> stopCamera() async {
+    if (ctl?.state == RTCDataChannelState.RTCDataChannelOpen) {
+      ctl!.send(RTCDataChannelMessage(jsonEncode({'k': 'cameraStopped'})));
+    }
     cameraReady.value = false;
     for (final track in _cameraStream?.getTracks() ?? <MediaStreamTrack>[]) {
       try { await track.stop(); } catch (_) {}
@@ -367,6 +370,17 @@ class ViewerSession extends RtcSession {
         _videoTimeout?.cancel();
       };
       ctl = await pc!.createDataChannel('ctl', RTCDataChannelInit()..ordered = true);
+      ctl!.onMessage = (message) {
+        if (message.isBinary || ended) return;
+        try {
+          final data = jsonDecode(message.text) as Json;
+          if (data['k'] == 'cameraStopped') {
+            hasCameraTrack.value = false;
+            hasVideoTrack.value = hasScreenTrack.value;
+            cameraRenderer.srcObject = null;
+          }
+        } catch (_) {}
+      };
       final f = await pc!.createDataChannel('file', RTCDataChannelInit()..ordered = true);
       files = FileTransfer(f, allowed: caps.contains('files'));
       final slots = (caps.contains('view') ? 1 : 0) + (caps.contains('camera') ? 1 : 0);
