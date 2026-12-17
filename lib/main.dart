@@ -152,6 +152,7 @@ class _IncomingCardState extends State<IncomingCard> {
     'control': 'Control my device',
     'files': 'Transfer files',
     'clipboard': 'Share clipboard',
+    'camera': 'Live camera view (screen sharing will be off)',
   };
 
   @override
@@ -170,12 +171,25 @@ class _IncomingCardState extends State<IncomingCard> {
               'Without it the viewer can only watch.'),
         ),
       const SizedBox(height: 8),
+      if (r.caps.contains('camera'))
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text('If accepted, RDesk will request Android camera permission and stream the selected camera only while this session is active.'),
+        ),
       for (final c in r.caps)
         CheckboxListTile(
           dense: true,
           value: _caps.contains(c),
           title: Text(_label[c] ?? c),
-          onChanged: (v) => setState(() => v! ? _caps.add(c) : _caps.remove(c)),
+          onChanged: (v) => setState(() {
+            if (v == true) {
+              _caps.add(c);
+              if (c == 'camera') _caps.remove('view');
+              if (c == 'view') _caps.remove('camera');
+            } else {
+              _caps.remove(c);
+            }
+          }),
         ),
       Row(mainAxisAlignment: MainAxisAlignment.end, children: [
         TextButton(onPressed: widget.state.rejectIncoming, child: const Text('Reject')),
