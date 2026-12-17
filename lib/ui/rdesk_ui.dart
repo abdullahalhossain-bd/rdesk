@@ -121,7 +121,6 @@ class RDeskEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Center(child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 48),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
