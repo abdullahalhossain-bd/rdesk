@@ -440,7 +440,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   Future<void> _sendFile() async {
     final files = await FilePicker.pickFiles();
-    final file = files?.files.firstOrNull;
+    final file = files?.firstOrNull;
     if (file == null) return;
     final bytes = await file.readAsBytes();
     await widget.session.files?.send(file.name, bytes);
