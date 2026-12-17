@@ -213,42 +213,39 @@ class AppState extends ChangeNotifier {
     statusDetail = null;
     notifyListeners();
 
+    // Listen before the handshake so an immediate server close cannot be missed.
+    await _sub?.cancel();
+    sig = client;
+    _sub = client.events.listen(
+      _onEvent,
+      onError: (Object error) {
+        if (_disposed || generation != _connectionGeneration) return;
+        statusDetail = 'Signaling stream error: $error';
+        _handleConnectionClosed();
+      },
+      onDone: () {
+        if (_disposed || generation != _connectionGeneration) return;
+        _handleConnectionClosed();
+      },
+    );
+
     try {
       await client.connect(Uri.parse(_signalingServerUrl));
 
-      // Ignore a connection that became outdated while connecting.
+      // Ignore a connection that became outdated or closed during the handshake.
       if (_disposed || generation != _connectionGeneration) {
         await client.close();
         return;
       }
-
-      await _sub?.cancel();
-
-      sig = client;
-      _sub = client.events.listen(
-        _onEvent,
-        onError: (Object error) {
-          if (_disposed || generation != _connectionGeneration) {
-            return;
-          }
-
-          statusDetail = error.toString();
-          _handleConnectionClosed();
-        },
-        onDone: () {
-          if (_disposed || generation != _connectionGeneration) {
-            return;
-          }
-
-          _handleConnectionClosed();
-        },
-      );
+      if (!client.connected || client.deviceId == null) {
+        throw StateError('Signaling handshake ended without an authenticated device ID');
+      }
 
       status = 'online';
       statusDetail = null;
       _delay = 2;
 
-      _log('Connected to signaling server');
+      _log('Connected to signaling server (device ${client.deviceId})');
     } catch (e) {
       if (!_disposed && generation == _connectionGeneration) {
         status = 'offline';
@@ -258,6 +255,14 @@ class AppState extends ChangeNotifier {
         _scheduleRetry();
       }
 
+      if (identical(sig, client)) {
+        sig = null;
+        final failedSub = _sub;
+        _sub = null;
+        try {
+          await failedSub?.cancel();
+        } catch (_) {}
+      }
       try {
         await client.close();
       } catch (_) {
