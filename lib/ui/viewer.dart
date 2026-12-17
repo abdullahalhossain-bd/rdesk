@@ -27,6 +27,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
   Offset? _last;
   DateTime? _startAt;
   late bool _cameraMode;
+  bool _showCameraWindow = false;
 
   bool get _hasBothSources =>
       widget.session.caps.contains('view') && widget.session.caps.contains('camera');
@@ -70,7 +71,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
           child: Column(
             children: [
               _header(),
-              if (_hasBothSources) _sourceSwitcher(),
+
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
@@ -268,6 +269,117 @@ class _ViewerScreenState extends State<ViewerScreen> {
                     ? const SizedBox.shrink()
                     : _waitingOverlay(),
               ),
+              if (_hasBothSources)
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: s.hasCameraTrack,
+                    builder: (_, cameraReady, __) => Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => setState(() => _showCameraWindow = !_showCameraWindow),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                          decoration: BoxDecoration(
+                            color: const Color(0xDD111A18),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.white24),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _showCameraWindow ? Icons.screen_share_outlined : Icons.camera_alt_rounded,
+                                color: cameraReady ? _accent : _muted,
+                                size: 17,
+                              ),
+                              const SizedBox(width: 7),
+                              Text(
+                                _showCameraWindow ? 'Screen' : 'Camera',
+                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (_hasBothSources && _showCameraWindow)
+                Positioned(
+                  right: 12,
+                  top: 58,
+                  width: 148,
+                  height: 190,
+                  child: GestureDetector(
+                    onTap: () => setState(() => _cameraMode = true),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: _surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: _accent, width: 1.4),
+                        boxShadow: const [
+                          BoxShadow(color: Colors.black54, blurRadius: 18, offset: Offset(0, 8)),
+                        ],
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ValueListenableBuilder<RTCVideoValue>(
+                            valueListenable: s.cameraRenderer,
+                            builder: (_, __, ___) => RTCVideoView(
+                              s.cameraRenderer,
+                              objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                            ),
+                          ),
+                          ValueListenableBuilder<bool>(
+                            valueListenable: s.hasCameraTrack,
+                            builder: (_, ready, __) => ready
+                                ? const SizedBox.shrink()
+                                : Container(
+                                    color: _surface,
+                                    alignment: Alignment.center,
+                                    child: const Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.videocam_outlined, color: _muted, size: 25),
+                                        SizedBox(height: 7),
+                                        Text('Camera starting', style: TextStyle(color: Colors.white, fontSize: 10)),
+                                      ],
+                                    ),
+                                  ),
+                          ),
+                          Positioned(
+                            left: 7,
+                            right: 7,
+                            bottom: 7,
+                            child: Row(
+                              children: [
+                                const Expanded(
+                                  child: Text('REMOTE CAMERA', style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .6)),
+                                ),
+                                InkWell(
+                                  onTap: () => setState(() {
+                                    _showCameraWindow = false;
+                                    _cameraMode = false;
+                                  }),
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(5),
+                                    child: Icon(Icons.screen_share_outlined, color: Colors.white, size: 17),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
               if (!_cameraMode && s.canControl)
                 Positioned(
                   left: 12,
