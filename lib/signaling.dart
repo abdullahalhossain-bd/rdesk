@@ -41,6 +41,7 @@ class SignalingClient {
 
     final ready = Completer<void>();
     late final WebSocketChannel ch;
+    var stage = 'WebSocket upgrade';
 
     void fail(Object error) {
       if (!identical(_ch, ch)) return;
@@ -59,18 +60,29 @@ class SignalingClient {
       ch = WebSocketChannel.connect(url);
       _ch = ch;
 
-      await ch.ready.timeout(const Duration(seconds: 10));
+      await ch.ready.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () => throw TimeoutException(
+          'WebSocket upgrade timed out after 10 seconds',
+        ),
+      );
+      stage = 'waiting for server challenge';
 
       _subscription = ch.stream.listen(
         (raw) {
-          _handleMessage(raw, ch, ready, fail);
+          _handleMessage(raw, ch, ready, fail, (next) => stage = next);
         },
         onDone: () => fail(StateError('WebSocket connection closed')),
         onError: (Object error) => fail(error),
         cancelOnError: true,
       );
 
-      await ready.future.timeout(const Duration(seconds: 15));
+      await ready.future.timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => throw TimeoutException(
+          'No authenticated server "ready" message within 15 seconds ($stage)',
+        ),
+      );
     } catch (error) {
       if (!ready.isCompleted) {
         ready.completeError(error);
@@ -98,6 +110,7 @@ class SignalingClient {
     WebSocketChannel ch,
     Completer<void> ready,
     void Function(Object) fail,
+    void Function(String) setStage,
   ) async {
     try {
       if (!identical(_ch, ch)) return;
@@ -122,6 +135,7 @@ class SignalingClient {
 
       switch (m['t']) {
         case 'challenge':
+          setStage('signing server challenge');
           final nonce = m['nonce'];
 
           if (nonce is! String || nonce.isEmpty) {
@@ -137,6 +151,7 @@ class SignalingClient {
             'pub': identity.pub,
             'sig': signature,
           }));
+          setStage('waiting for server authentication response');
 
           return;
 
