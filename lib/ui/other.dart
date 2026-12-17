@@ -95,8 +95,8 @@ class SecurityPage extends StatelessWidget {
               for (final peer in state.paired)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.devices_other_rounded),
-                  title: Text(formatId(peer.id), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  leading: Container(width: 40, height: 40, decoration: BoxDecoration(color: const Color(0xFF55D6A5).withValues(alpha: .10), borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.devices_other_rounded, color: Color(0xFF55D6A5))),
+                  title: Text(formatId(peer.id), style: const TextStyle(fontWeight: FontWeight.w800)),
                   subtitle: Text(state.hasCameraConsent(peer.id, peer.pub) ? 'Remembered camera permission enabled' : 'Camera permission not remembered'),
                   trailing: PopupMenuButton<String>(
                     tooltip: 'Device options',
@@ -157,10 +157,14 @@ class SettingsPage extends StatelessWidget {
         children: [
           const RDeskPageHeader(title: 'Settings', eyebrow: 'PREFERENCES / SYSTEM', subtitle: 'Connection health, service information and privacy defaults.'),
           RDeskPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const RDeskSectionTitle('Signaling connection'),
+            RDeskSectionTitle('Signaling connection', trailing: TextButton.icon(onPressed: state.connect, icon: const Icon(Icons.refresh_rounded, size: 16), label: const Text('Reconnect'))),
             RDeskStatusBadge(label: online ? 'CONNECTED' : connecting ? 'CONNECTING' : 'OFFLINE', color: color, icon: online ? Icons.check_circle : connecting ? Icons.sync : Icons.cloud_off_outlined),
             const SizedBox(height: 13),
-            const Text('RDesk connects to its signaling service automatically when the app starts and retries if the connection is interrupted.'),
+            const Text('RDesk connects automatically and retries when the connection is interrupted.'),
+            const SizedBox(height: 12),
+            const Text('SIGNALING ENDPOINT', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: Color(0xFF9BAEA7))),
+            const SizedBox(height: 5),
+            SelectableText(state.serverUrl, style: const TextStyle(fontSize: 11, fontFamily: 'monospace')),
             if (state.statusDetail != null && !online) ...[
               const SizedBox(height: 12),
               SelectableText(state.statusDetail!, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error)),

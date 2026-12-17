@@ -52,11 +52,13 @@ class _FilesPageState extends State<FilesPage> {
               OutlinedButton.icon(onPressed: _refresh, icon: const Icon(Icons.refresh_rounded), label: const Text('Try again')),
             ]));
           }
-          final items = (snapshot.data ?? []).whereType<File>().toList();
+          final items = (snapshot.data ?? []).whereType<File>().toList()..sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
           if (items.isEmpty) {
             return const RDeskEmptyState(icon: Icons.folder_open_rounded, title: 'Nothing received yet', message: 'Files transferred to this device will be listed here.');
           }
-          return RDeskPanel(padding: EdgeInsets.zero, child: Column(children: [
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(items.length.toString() + ' FILES RECEIVED', style: const TextStyle(fontSize: 10, letterSpacing: 1.3, fontWeight: FontWeight.w800, color: Color(0xFF9BAEA7)))),
+            RDeskPanel(padding: EdgeInsets.zero, child: Column(children: [
             for (var i = 0; i < items.length; i++) ...[
               if (i > 0) const Divider(height: 1),
               Builder(builder: (context) {
@@ -77,7 +79,8 @@ class _FilesPageState extends State<FilesPage> {
                 );
               }),
             ],
-          ]));
+          ])),
+          ];
         },
       ),
     ],

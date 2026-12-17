@@ -120,6 +120,7 @@ abstract class RtcSession {
     _statsTimer?.cancel();
     await _sub?.cancel();
     await onClose();
+    files?.dispose();
     try { await ctl?.close(); } catch (_) {}
     try { await pc?.close(); } catch (_) {}
     connected.value = false;

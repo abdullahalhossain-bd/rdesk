@@ -35,7 +35,8 @@ class ActiveSessionPage extends StatelessWidget {
         const RDeskSectionTitle('File transfer'),
         if (session.files == null) const Text('File channel is not ready yet.') else ValueListenableBuilder<String>(valueListenable: session.files!.status, builder: (_, status, __) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(status.isEmpty ? 'Waiting for a transfer…' : status, style: const TextStyle(fontSize: 13)),
-          if (status.contains('%')) ...[const SizedBox(height: 10), const LinearProgressIndicator()],
+          const SizedBox(height: 10),
+          ValueListenableBuilder<double?>(valueListenable: session.files!.progress, builder: (_, progress, __) => progress == null ? const SizedBox.shrink() : ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: progress, minHeight: 7))),
         ])),
         const SizedBox(height: 8),
         const Text('Incoming files are saved locally in Received files.', style: TextStyle(fontSize: 11, color: Color(0xFF9BAEA7))),
