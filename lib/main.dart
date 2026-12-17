@@ -90,7 +90,7 @@ class RdeskApp extends StatelessWidget {
         navigatorKey: state.navKey,
         theme: _rdeskTheme(Brightness.light),
         darkTheme: _rdeskTheme(Brightness.dark),
-        themeMode: ThemeMode.system,
+        themeMode: ThemeMode.dark,
         builder: (context, child) => Stack(children: [child!, Overlays(state: state)]),
         home: Shell(state: state),
       );
