@@ -363,15 +363,8 @@ class ViewerSession extends RtcSession {
             hasVideoTrack.value = hasCameraTrack.value;
           };
         }
-        hasVideoTrack.value = hasScreenTrack.value || hasCameraTrack.value;        _videoTimeout?.cancel();
-        if (e.streams.isNotEmpty) {
-          renderer.srcObject = e.streams.first;
-        } else {
-          // Unified Plan permits streamless tracks; attach one to a local stream for rendering.
-          _remoteStream ??= await createLocalMediaStream('rdesk-remote');
-          await _remoteStream!.addTrack(e.track);
-          renderer.srcObject = _remoteStream;
-        }
+        hasVideoTrack.value = hasScreenTrack.value || hasCameraTrack.value;
+        _videoTimeout?.cancel();
       };
       ctl = await pc!.createDataChannel('ctl', RTCDataChannelInit()..ordered = true);
       final f = await pc!.createDataChannel('file', RTCDataChannelInit()..ordered = true);
