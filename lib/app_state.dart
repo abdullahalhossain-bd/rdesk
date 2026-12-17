@@ -225,7 +225,8 @@ class AppState extends ChangeNotifier {
 
   void _log(String message, {String? deviceId, String? sessionId}) {
     final lower = message.toLowerCase();
-    final type = lower.contains('crash') || lower.contains('exception') || lower.contains('stack trace') ? 'crash'\n        : lower.contains('pair') ? 'pairing'
+    final type = lower.contains('crash') || lower.contains('exception') || lower.contains('stack trace') ? 'crash'
+        : lower.contains('pair') ? 'pairing'
         : lower.contains('camera') ? 'camera_permission'
         : lower.contains('session') || lower.contains('connected to ') ? 'session'
         : lower.contains('signaling') ? 'connection'
@@ -233,7 +234,10 @@ class AppState extends ChangeNotifier {
         : lower.contains('device') ? 'device'
         : 'activity';
     final outcome = lower.contains('failed') || lower.contains('declined') ||
-            lower.contains('rejected') || lower.contains('revoked') ||\n            lower.contains('crash') || lower.contains('exception') ||\n            lower.contains('error') || lower.contains('timeout') ||\n            lower.contains('denied') || lower.contains('unauthorized') ? 'warning'
+            lower.contains('rejected') || lower.contains('revoked') ||
+            lower.contains('crash') || lower.contains('exception') ||
+            lower.contains('error') || lower.contains('timeout') ||
+            lower.contains('denied') || lower.contains('unauthorized') ? 'warning'
         : lower.contains('removed') || lower.contains('ended') ? 'notice'
         : 'success';
     final idMatch = RegExp(r'\b[0-9]{9}\b').firstMatch(message);
@@ -264,7 +268,7 @@ class AppState extends ChangeNotifier {
   /// Persist an uncaught application error with its stack trace for diagnosis.
   Future<void> recordCrash(Object error, StackTrace stack, {String source = 'Flutter'}) async {
     final stackText = stack.toString();
-    final detail = '[$source] Application crash/error: $error\\nStack trace:\\n'
+    final detail = '[$source] Application crash/error: $error\nStack trace:\n'
         '${stackText.length > 7000 ? stackText.substring(0, 7000) : stackText}';
     _log(detail);
     try {
