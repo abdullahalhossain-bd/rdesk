@@ -11,14 +11,22 @@ class ViewerScreen extends StatefulWidget {
   const ViewerScreen({super.key, required this.session, required this.peerId});
   final ViewerSession session;
   final String peerId;
+
   @override
   State<ViewerScreen> createState() => _ViewerScreenState();
 }
 
 class _ViewerScreenState extends State<ViewerScreen> {
+  static const _background = Color(0xFF080D0C);
+  static const _surface = Color(0xFF111A18);
+  static const _muted = Color(0xFF9BAEA7);
+  static const _accent = Color(0xFF55D6A5);
+
   Offset? _start;
   Offset? _last;
   DateTime? _startAt;
+
+  bool get _cameraMode => widget.session.caps.contains('camera');
 
   Offset? _norm(Offset p, Size box) {
     final v = widget.session.renderer.value;
@@ -38,132 +46,399 @@ class _ViewerScreenState extends State<ViewerScreen> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (!didPop && !s.ended) await s.end('ended_by_user');
-        if (!didPop && context.mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+        if (!didPop && context.mounted && Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFF080E0D),
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF0C1513),
-          foregroundColor: Colors.white,
-          titleSpacing: 4,
-          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(formatId(widget.peerId), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            const Text('REMOTE DEVICE', style: TextStyle(color: Color(0xFF9DB2AA), fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1.5)),
-          ]),
-          actions: [
-            ValueListenableBuilder<String>(
-              valueListenable: s.quality,
-              builder: (_, q, __) {
-                final active = q.startsWith('Connected') || q.startsWith('Good') || q.startsWith('Fair') || q.startsWith('Poor');
-                final tint = active ? const Color(0xFF55D6A5) : const Color(0xFFE6B65C);
-                return Center(child: Container(
-                  margin: const EdgeInsets.only(right: 5),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(color: tint.withValues(alpha: .12), borderRadius: BorderRadius.circular(10)),
-                  child: Text(q, style: TextStyle(color: tint, fontSize: 11, fontWeight: FontWeight.w800)),
-                ));
-              },
-            ),
-            if (s.caps.contains('files')) IconButton(tooltip: 'Send file', onPressed: _sendFile, icon: const Icon(Icons.upload_file_rounded)),
-            if (s.canControl) IconButton(tooltip: 'Type text remotely', onPressed: _typeText, icon: const Icon(Icons.keyboard_alt_outlined)),
-            IconButton(tooltip: 'End session', onPressed: () => s.end('ended_by_user'), icon: const Icon(Icons.call_end_rounded, color: Color(0xFFFF777D))),
-          ],
+        backgroundColor: _background,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _header(),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                  child: _videoStage(),
+                ),
+              ),
+              if (_cameraMode) _cameraFooter() else _controlFooter(),
+            ],
+          ),
         ),
-        body: Column(children: [
-          Expanded(
-            child: LayoutBuilder(builder: (_, box) => GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapUp: (d) {
-                final n = _norm(d.localPosition, box.biggest);
-                if (n != null) s.sendInput({'k': 'tap', 'x': n.dx, 'y': n.dy});
-              },
-              onLongPressStart: (d) {
-                final n = _norm(d.localPosition, box.biggest);
-                if (n != null) s.sendInput({'k': 'long', 'x': n.dx, 'y': n.dy});
-              },
-              onPanStart: (d) { _start = d.localPosition; _startAt = DateTime.now(); },
-              onPanEnd: (_) => _finishSwipe(box.biggest),
-              onPanUpdate: (d) => _last = d.localPosition,
-              onPanCancel: () { _start = null; _last = null; },
-              child: Stack(children: [
-                Positioned.fill(child: ValueListenableBuilder<RTCVideoValue>(
-                  valueListenable: s.renderer,
-                  builder: (_, __, ___) => RTCVideoView(s.renderer, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitContain),
-                )),
-                Positioned.fill(child: ValueListenableBuilder<bool>(
-                  valueListenable: s.connected,
-                  builder: (_, connected, __) => ValueListenableBuilder<bool>(
-                    valueListenable: s.hasVideoTrack,
-                    builder: (_, hasVideo, ___) => hasVideo
-                        ? const SizedBox.shrink()
-                        : IgnorePointer(child: Container(
-                            color: const Color(0xFF080E0D),
-                            alignment: Alignment.center,
-                            child: Column(mainAxisSize: MainAxisSize.min, children: [
-                              const SizedBox(width: 30, height: 30, child: CircularProgressIndicator(strokeWidth: 2.4, color: Color(0xFF55D6A5))),
-                              const SizedBox(height: 16),
-                              Text(connected ? 'Connected · waiting for video' : 'Connecting to remote device', style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
-                              const SizedBox(height: 7),
-                              Text(connected ? 'Waiting for the first video frame' : 'Negotiating a secure media connection', style: TextStyle(color: Colors.white.withValues(alpha: .58), fontSize: 11)),
-                            ]),
-                          )),
-                  ),
-                )),
-                Positioned(left: 14, bottom: 14, child: IgnorePointer(child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: .55), borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white.withValues(alpha: .12))),
-                  child: const Row(children: [
-                    Icon(Icons.touch_app_outlined, size: 14, color: Colors.white70),
-                    SizedBox(width: 7),
-                    Text('Tap · hold · swipe', style: TextStyle(color: Colors.white70, fontSize: 11)),
-                  ]),
-                ))),
-              ]),
-            )),
-          ),
-          ValueListenableBuilder<String>(
-            valueListenable: s.files?.status ?? ValueNotifier(''),
-            builder: (_, t, __) => t.isEmpty ? const SizedBox.shrink() : Container(
-              width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-              color: const Color(0xFF17231F),
-              child: Text(t, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-            ),
-          ),
-          if (s.canControl) SafeArea(top: false, child: Container(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            decoration: const BoxDecoration(color: Color(0xFF0C1513), border: Border(top: BorderSide(color: Color(0xFF263832)))),
-            child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-              _navButton(Icons.arrow_back_rounded, 'Back', 'back'),
-              _navButton(Icons.circle_outlined, 'Home', 'home'),
-              _navButton(Icons.crop_square_rounded, 'Recents', 'recents'),
-            ]),
-          )),
-        ]),
       ),
     );
   }
 
-  Widget _navButton(IconData icon, String label, String action) => TextButton.icon(
-    onPressed: () => widget.session.sendInput({'k': 'nav', 'a': action}),
-    icon: Icon(icon, size: 18),
-    label: Text(label),
-    style: TextButton.styleFrom(foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11)),
-  );
+  Widget _header() {
+    final s = widget.session;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'End session',
+            onPressed: () => s.end('ended_by_user'),
+            icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  formatId(widget.peerId),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: .3,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  _cameraMode ? 'REMOTE CAMERA' : 'REMOTE SCREEN CONTROL',
+                  style: const TextStyle(
+                    color: _muted,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (s.caps.contains('files'))
+            IconButton(
+              tooltip: 'Send file',
+              onPressed: _sendFile,
+              icon: const Icon(Icons.upload_file_rounded, color: Colors.white70),
+            ),
+          if (!_cameraMode && s.canControl)
+            IconButton(
+              tooltip: 'Type text remotely',
+              onPressed: _typeText,
+              icon: const Icon(Icons.keyboard_alt_outlined, color: Colors.white70),
+            ),
+          const SizedBox(width: 4),
+          _connectionBadge(),
+          const SizedBox(width: 6),
+          IconButton.filledTonal(
+            tooltip: 'End session',
+            style: IconButton.styleFrom(
+              backgroundColor: const Color(0xFF3A2022),
+              foregroundColor: const Color(0xFFFF858A),
+            ),
+            onPressed: () => s.end('ended_by_user'),
+            icon: const Icon(Icons.call_end_rounded, size: 19),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _connectionBadge() => ValueListenableBuilder<String>(
+        valueListenable: widget.session.quality,
+        builder: (_, quality, __) {
+          final connected = widget.session.connected.value;
+          final color = connected ? _accent : const Color(0xFFE6B65C);
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .10),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  quality.startsWith('Good') ||
+                          quality.startsWith('Fair') ||
+                          quality.startsWith('Poor')
+                      ? quality
+                      : connected
+                          ? 'LIVE'
+                          : 'LINKING',
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: .5,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+
+  Widget _videoStage() {
+    final s = widget.session;
+    return LayoutBuilder(
+      builder: (_, box) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: _cameraMode || !s.canControl
+            ? null
+            : (d) {
+                final n = _norm(d.localPosition, box.biggest);
+                if (n != null) s.sendInput({'k': 'tap', 'x': n.dx, 'y': n.dy});
+              },
+        onLongPressStart: _cameraMode || !s.canControl
+            ? null
+            : (d) {
+                final n = _norm(d.localPosition, box.biggest);
+                if (n != null) s.sendInput({'k': 'long', 'x': n.dx, 'y': n.dy});
+              },
+        onPanStart: _cameraMode || !s.canControl
+            ? null
+            : (d) {
+                _start = d.localPosition;
+                _startAt = DateTime.now();
+              },
+        onPanEnd: _cameraMode || !s.canControl ? null : (_) => _finishSwipe(box.biggest),
+        onPanUpdate: _cameraMode || !s.canControl ? null : (d) => _last = d.localPosition,
+        onPanCancel: () {
+          _start = null;
+          _last = null;
+        },
+        child: Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: const Color(0xFF030605),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: Colors.white.withValues(alpha: .09)),
+            boxShadow: const [
+              BoxShadow(color: Color(0x44000000), blurRadius: 28, offset: Offset(0, 12)),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ValueListenableBuilder<RTCVideoValue>(
+                valueListenable: s.renderer,
+                builder: (_, __, ___) => RTCVideoView(
+                  s.renderer,
+                  objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
+                ),
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: s.hasVideoTrack,
+                builder: (_, hasVideo, __) => hasVideo
+                    ? const SizedBox.shrink()
+                    : _waitingOverlay(),
+              ),
+              if (!_cameraMode && s.canControl)
+                Positioned(
+                  left: 12,
+                  bottom: 12,
+                  child: IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: .62),
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(color: Colors.white.withValues(alpha: .12)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.touch_app_rounded, size: 15, color: Colors.white70),
+                          SizedBox(width: 7),
+                          Text(
+                            'Tap  ·  hold  ·  swipe',
+                            style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              if (_cameraMode)
+                Positioned(
+                  top: 12,
+                  left: 12,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF401E22).withValues(alpha: .88),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.fiber_manual_record, size: 9, color: Color(0xFFFF858A)),
+                        SizedBox(width: 6),
+                        Text('CAMERA LIVE', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _waitingOverlay() => Container(
+        color: const Color(0xFF080D0C),
+        alignment: Alignment.center,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: widget.session.connected,
+          builder: (_, connected, __) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.videocam_outlined, size: 36, color: _muted),
+              const SizedBox(height: 14),
+              Text(
+                connected ? 'Waiting for video' : 'Connecting to device',
+                style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                connected ? 'The media stream is being prepared.' : 'Establishing an encrypted media connection.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: _muted, fontSize: 11),
+              ),
+              const SizedBox(height: 16),
+              const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: _accent)),
+            ],
+          ),
+        ),
+      );
+
+  Widget _cameraFooter() => SafeArea(
+        top: false,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 13, 16, 12),
+          decoration: const BoxDecoration(
+            color: _surface,
+            border: Border(top: BorderSide(color: Color(0xFF263832))),
+          ),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.privacy_tip_outlined, color: _accent, size: 19),
+                  const SizedBox(width: 9),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Camera access is active', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                        SizedBox(height: 3),
+                        Text('The device owner can stop the camera at any time.', style: TextStyle(color: _muted, fontSize: 10)),
+                      ],
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: widget.session.switchRemoteCamera,
+                    icon: const Icon(Icons.cameraswitch_outlined, size: 17),
+                    label: const Text('Flip'),
+                    style: FilledButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: const Color(0xFF263832),
+                    ),
+                  ),
+                ],
+              ),
+              if (widget.session.files != null) _fileStatus(),
+            ],
+          ),
+        ),
+      );
+
+  Widget _controlFooter() => SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          decoration: const BoxDecoration(
+            color: _surface,
+            border: Border(top: BorderSide(color: Color(0xFF263832))),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.session.canControl)
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text('DEVICE NAVIGATION', style: TextStyle(color: _muted, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.3)),
+                    ),
+                    _navButton(Icons.arrow_back_rounded, 'Back', 'back'),
+                    const SizedBox(width: 7),
+                    _navButton(Icons.circle_outlined, 'Home', 'home'),
+                    const SizedBox(width: 7),
+                    _navButton(Icons.crop_square_rounded, 'Recent', 'recents'),
+                  ],
+                )
+              else
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('VIEW ONLY', style: TextStyle(color: _muted, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.3)),
+                ),
+              if (widget.session.files != null) _fileStatus(),
+            ],
+          ),
+        ),
+      );
+
+  Widget _navButton(IconData icon, String label, String action) => OutlinedButton.icon(
+        onPressed: () => widget.session.sendInput({'k': 'nav', 'a': action}),
+        icon: Icon(icon, size: 16),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Colors.white,
+          side: const BorderSide(color: Color(0xFF35463F)),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+        ),
+      );
+
+  Widget _fileStatus() => ValueListenableBuilder<String>(
+        valueListenable: widget.session.files!.status,
+        builder: (_, status, __) => status.isEmpty
+            ? const SizedBox.shrink()
+            : Padding(
+                padding: const EdgeInsets.only(top: 9),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(status, style: const TextStyle(color: _muted, fontSize: 10)),
+                ),
+              ),
+      );
 
   void _finishSwipe(Size box) {
     final a = _start, b = _last, t = _startAt;
     _start = null;
     _last = null;
+    _startAt = null;
     if (a == null || b == null || t == null) return;
     final na = _norm(a, box), nb = _norm(b, box);
     if (na == null || nb == null) return;
     final ms = DateTime.now().difference(t).inMilliseconds.clamp(50, 3000);
-    widget.session.sendInput({'k': 'swipe', 'x1': na.dx, 'y1': na.dy, 'x2': nb.dx, 'y2': nb.dy, 'ms': ms});
+    widget.session.sendInput({
+      'k': 'swipe',
+      'x1': na.dx,
+      'y1': na.dy,
+      'x2': nb.dx,
+      'y2': nb.dy,
+      'ms': ms,
+    });
   }
 
   Future<void> _sendFile() async {
     final files = await FilePicker.pickFiles();
-    final file = files.firstOrNull;
+    final file = files?.files.firstOrNull;
     if (file == null) return;
     final bytes = await file.readAsBytes();
     await widget.session.files?.send(file.name, bytes);
@@ -175,7 +450,11 @@ class _ViewerScreenState extends State<ViewerScreen> {
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('Type on remote device'),
-        content: TextField(controller: controller, autofocus: true, decoration: const InputDecoration(hintText: 'Enter text to send')),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'Enter text to send'),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Send text')),

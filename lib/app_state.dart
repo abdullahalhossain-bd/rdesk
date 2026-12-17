@@ -502,7 +502,15 @@ class AppState extends ChangeNotifier {
     final request = incoming;
     if (request == null) return;
 
-    if (caps.contains('camera') && rememberCamera && request.trusted) {
+    // Camera sharing is a separate, view-only session. Never combine it with
+    // screen viewing or remote touch control, even for older clients.
+    final approvedCaps = {...caps};
+    if (approvedCaps.contains('camera')) {
+      approvedCaps.remove('view');
+      approvedCaps.remove('control');
+    }
+
+    if (approvedCaps.contains('camera') && rememberCamera && request.trusted) {
       cameraConsents.add(_peerConsentKey(request.fromId, request.fromPub));
       unawaited(_store.write(
         key: 'camera_consents',
@@ -514,10 +522,10 @@ class AppState extends ChangeNotifier {
     _accepted = request;
     incoming = null;
 
-    sig?.accept(request.sessionId, caps);
+    sig?.accept(request.sessionId, approvedCaps.toList());
 
     _log(
-      'Accepted ${request.fromId} with ${caps.join(',')}',
+      'Accepted ${request.fromId} with ${approvedCaps.join(',')}',
     );
 
     notifyListeners();

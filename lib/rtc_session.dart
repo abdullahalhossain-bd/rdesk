@@ -204,9 +204,16 @@ class HostSession extends RtcSession {
   }
 
   void _onCtl(RTCDataChannelMessage m) {
-    if (!_controlOn || m.isBinary || ++_msgCount > 120) return; // capability + flood guard
+    if (m.isBinary || ++_msgCount > 120) return; // flood guard
     try {
       final j = jsonDecode(m.text) as Json;
+      if (j['k'] == 'cameraSwitch') {
+        if (!caps.contains('camera')) return;
+        final track = _stream?.getVideoTracks().firstOrNull;
+        if (track != null) unawaited(_switchCamera(track));
+        return;
+      }
+      if (!_controlOn) return;
       double n(String k) {
         final v = j[k];
         if (v is! num || v < 0 || v > 1) throw const FormatException('range');
@@ -225,6 +232,14 @@ class HostSession extends RtcSession {
           if (s is String && s.length <= 1000) Native.text(s);
       }
     } catch (_) {/* malformed input is dropped */}
+  }
+
+  Future<void> _switchCamera(MediaStreamTrack track) async {
+    try {
+      await Helper.switchCamera(track);
+    } catch (e) {
+      debugPrint('RDesk camera switch failed: $e');
+    }
   }
 
   @override
@@ -308,6 +323,11 @@ class ViewerSession extends RtcSession {
   void sendInput(Json msg) {
     if (!canControl || ctl?.state != RTCDataChannelState.RTCDataChannelOpen) return;
     ctl!.send(RTCDataChannelMessage(jsonEncode(msg)));
+  }
+
+  void switchRemoteCamera() {
+    if (!caps.contains('camera') || ctl?.state != RTCDataChannelState.RTCDataChannelOpen) return;
+    ctl!.send(RTCDataChannelMessage(jsonEncode({'k': 'cameraSwitch'})));
   }
 
   @override

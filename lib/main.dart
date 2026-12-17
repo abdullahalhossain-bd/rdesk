@@ -302,8 +302,11 @@ class _IncomingCardState extends State<IncomingCard> {
           onChanged: (v) => setState(() {
             if (v == true) {
               _caps.add(c);
-              if (c == 'camera') _caps.remove('view');
-              if (c == 'view') _caps.remove('camera');
+              if (c == 'camera') {
+                _caps.remove('view');
+                _caps.remove('control');
+              }
+              if (c == 'view' || c == 'control') _caps.remove('camera');
             } else {
               _caps.remove(c);
             }
