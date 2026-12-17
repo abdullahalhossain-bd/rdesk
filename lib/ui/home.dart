@@ -212,6 +212,58 @@ class _HomePageState extends State<HomePage> {
 
             const SizedBox(height: 12),
 
+            // Visible camera-session status and immediate stop control.
+            if (state.host != null && state.host!.caps.contains('camera')) ...[
+              const SizedBox(height: 12),
+              Card(
+                color: Theme.of(context).colorScheme.errorContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.videocam, color: Theme.of(context).colorScheme.onErrorContainer),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Camera is active',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: Theme.of(context).colorScheme.onErrorContainer,
+                              ),
+                            ),
+                          ),
+                          const Icon(Icons.circle, size: 10, color: Colors.red),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Your camera is being streamed to the connected device. Android may also show its camera privacy indicator.',
+                        style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Theme.of(context).colorScheme.error,
+                            foregroundColor: Theme.of(context).colorScheme.onError,
+                          ),
+                          icon: const Icon(Icons.stop_circle_outlined),
+                          label: const Text('Stop camera session'),
+                          onPressed: () => state.host?.end('stopped_by_device_user'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+
+            const SizedBox(height: 12),
+
             // Connect to another device
             Card(
               child: Padding(
