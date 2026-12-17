@@ -54,12 +54,16 @@ abstract class RtcSession {
     p.onConnectionState = (s) {
       if (s == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
         connected.value = true;
+        quality.value = 'Connected';
         _statsTimer ??= Timer.periodic(const Duration(seconds: 2), (_) => _pollStats());
       } else if (s == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
           s == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
         end('connection_lost');
       } else if (s == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
         quality.value = 'Reconnecting...';
+      } else if (s == RTCPeerConnectionState.RTCPeerConnectionStateConnecting ||
+          s == RTCPeerConnectionState.RTCPeerConnectionStateNew) {
+        quality.value = 'Connecting...';
       }
     };
   }
@@ -161,7 +165,11 @@ class HostSession extends RtcSession {
           },
         });
       } else {
-        // Android system consent is required for screen capture.
+        // Request Android consent first, then start the required mediaProjection
+        // foreground service before the plugin obtains the MediaProjection token.
+        final granted = await Helper.requestCapturePermission();
+        if (!granted) throw StateError('Screen capture permission was denied');
+        await Native.startProjectionService();
         _stream = await navigator.mediaDevices.getDisplayMedia({'video': true, 'audio': false});
       }
       for (final t in _stream!.getVideoTracks()) {
@@ -170,6 +178,7 @@ class HostSession extends RtcSession {
       if (_controlOn) await Native.setControlEnabled(true);
       _ready.complete();
     } catch (e) {
+      debugPrint('RDesk capture startup failed: $e');
       await end(caps.contains('camera') ? 'camera_permission_denied_or_unavailable' : 'capture_denied');
     }
   }
@@ -219,6 +228,7 @@ class HostSession extends RtcSession {
   Future<void> onClose() async {
     _rateTimer?.cancel();
     await Native.setControlEnabled(false);
+    await Native.stopProjectionService();
     for (final t in _stream?.getTracks() ?? <MediaStreamTrack>[]) {
       await t.stop();
     }

@@ -37,6 +37,11 @@
         </activity>
 
         <service
+            android:name=".RDeskProjectionService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <service
             android:name=".RdAccessibilityService"
             android:exported="true"
             android:label="@string/accessibility_service_label"

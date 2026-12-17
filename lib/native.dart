@@ -14,6 +14,14 @@ class Native {
 
   /// The native side ignores every input command unless this is true (set only while a
   /// session with the 'control' capability is running).
+  static Future<void> startProjectionService() async {
+    if (_ok) await _ch.invokeMethod('startProjectionService');
+  }
+
+  static Future<void> stopProjectionService() async {
+    if (_ok) await _ch.invokeMethod('stopProjectionService');
+  }
+
   static Future<void> setControlEnabled(bool v) async {
     if (_ok) await _ch.invokeMethod('setControlEnabled', {'v': v});
   }

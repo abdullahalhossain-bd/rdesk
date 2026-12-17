@@ -18,6 +18,19 @@ class MainActivity : FlutterActivity() {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     result.success(null)
                 }
+                "startProjectionService" -> {
+                    val intent = Intent(this, RDeskProjectionService::class.java)
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        startForegroundService(intent)
+                    } else {
+                        startService(intent)
+                    }
+                    result.success(null)
+                }
+                "stopProjectionService" -> {
+                    stopService(Intent(this, RDeskProjectionService::class.java))
+                    result.success(null)
+                }
                 "setControlEnabled" -> {
                     RdAccessibilityService.controlAllowed = call.argument<Boolean>("v") == true
                     result.success(null)
