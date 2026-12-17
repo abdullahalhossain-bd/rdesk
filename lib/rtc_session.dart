@@ -247,19 +247,28 @@ class ViewerSession extends RtcSession {
   final renderer = RTCVideoRenderer();
   MediaStream? _remoteStream;
   Timer? _connectTimeout;
+  Timer? _videoTimeout;
+  final hasVideoTrack = ValueNotifier<bool>(false);
 
   Future<void> start(Json? turn) async {
     try {
       await renderer.initialize();
       await makePc(turn);
       connected.addListener(() {
-        if (connected.value) _connectTimeout?.cancel();
+        if (connected.value) {
+          _connectTimeout?.cancel();
+          _videoTimeout ??= Timer(const Duration(seconds: 25), () {
+            if (!hasVideoTrack.value && !ended) end('video_track_timeout');
+          });
+        }
       });
       _connectTimeout = Timer(const Duration(seconds: 40), () {
         if (!connected.value && !ended) end('connection_timeout');
       });
       pc!.onTrack = (e) async {
         if (e.track.kind != 'video' || ended) return;
+        hasVideoTrack.value = true;
+        _videoTimeout?.cancel();
         if (e.streams.isNotEmpty) {
           renderer.srcObject = e.streams.first;
         } else {
@@ -303,9 +312,12 @@ class ViewerSession extends RtcSession {
   @override
   Future<void> onClose() async {
     _connectTimeout?.cancel();
+    _videoTimeout?.cancel();
+    hasVideoTrack.value = false;
     renderer.srcObject = null;
     await _remoteStream?.dispose();
     _remoteStream = null;
     await renderer.dispose();
+    hasVideoTrack.dispose();
   }
 }
