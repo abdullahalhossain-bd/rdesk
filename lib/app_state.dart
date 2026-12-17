@@ -244,7 +244,8 @@ class AppState extends ChangeNotifier {
       type: type,
       outcome: outcome,
       detail: message,
-      deviceId: idMatch?.group(0),
+      deviceId: deviceId ?? idMatch?.group(0),
+      sessionId: sessionId,
     );
     final previousHash = audit.isEmpty ? '' : audit.first.hash;
     audit.insert(0, event.sealed(previousHash));
