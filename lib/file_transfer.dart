@@ -14,7 +14,6 @@ String safeFileName(String name) {
   var n = name.split(RegExp(r'[\\/]')).last.replaceAll(RegExp(r'[^A-Za-z0-9._ -]'), '_');
   n = n.replaceFirst(RegExp(r'^\.+'), '');
   return n.isEmpty ? 'file' : n;
-  void dispose() { status.dispose(); progress.dispose(); }
 }
 
 Future<Directory> receivedDir() async {
@@ -111,4 +110,6 @@ class FileTransfer {
     progress.value = 1;
     status.value = 'Received $name (${bytes.length} bytes, hash OK)';
   }
+
+  void dispose() { status.dispose(); progress.dispose(); }
 }
