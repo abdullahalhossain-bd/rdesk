@@ -129,10 +129,24 @@ class SecurityPage extends StatelessWidget {
             for (final peer in state.paired)
               ListTile(
                 title: Text(formatId(peer.id)),
-                trailing: IconButton(
-                  icon: const Icon(Icons.link_off),
-                  tooltip: 'Remove paired device',
-                  onPressed: () => state.removePaired(peer),
+                subtitle: state.hasCameraConsent(peer.id, peer.pub)
+                    ? const Text('Remembered camera permission is enabled')
+                    : const Text('Camera permission is not remembered'),
+                trailing: Wrap(
+                  spacing: 4,
+                  children: [
+                    if (state.hasCameraConsent(peer.id, peer.pub))
+                      IconButton(
+                        icon: const Icon(Icons.videocam_off),
+                        tooltip: 'Revoke remembered camera permission',
+                        onPressed: () => state.revokeCameraConsent(peer),
+                      ),
+                    IconButton(
+                      icon: const Icon(Icons.link_off),
+                      tooltip: 'Remove paired device',
+                      onPressed: () => state.removePaired(peer),
+                    ),
+                  ],
                 ),
               ),
             const Divider(),
