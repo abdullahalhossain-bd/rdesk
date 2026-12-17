@@ -223,7 +223,7 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  void _log(String message) {
+  void _log(String message, {String? deviceId, String? sessionId}) {
     final lower = message.toLowerCase();
     final type = lower.contains('pair') ? 'pairing'
         : lower.contains('camera') ? 'camera_permission'
@@ -509,7 +509,7 @@ class AppState extends ChangeNotifier {
     incoming = null;
     sig?.reject(request.sessionId);
 
-    _log('Rejected ${request.fromId}');
+    _log('Rejected ${request.fromId}', deviceId: request.fromId, sessionId: request.sessionId);
     notifyListeners();
   }
 
@@ -598,7 +598,7 @@ class AppState extends ChangeNotifier {
           ),
         );
 
-        _log('Incoming request from $id');
+        _log('Incoming request from $id', deviceId: id, sessionId: message['sessionId'] as String?);
 
       case 'session.ended':
         if (incoming?.sessionId == message['sessionId']) {
