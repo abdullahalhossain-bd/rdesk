@@ -130,7 +130,16 @@ class PairCard extends StatelessWidget {
         const Text('If the numbers differ, tap "Different" - someone may be intercepting.',
             textAlign: TextAlign.center),
         const SizedBox(height: 12),
-        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+        if (r.caps.contains('camera') && r.trusted)
+        CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          value: _rememberCamera,
+          title: const Text('Remember camera permission for this paired device'),
+          subtitle: const Text('Future camera requests still require tapping Accept. You can revoke this anytime in Security.'),
+          onChanged: (v) => setState(() => _rememberCamera = v ?? false),
+        ),
+      Row(mainAxisAlignment: MainAxisAlignment.end, children: [
           TextButton(onPressed: () => state.answerPair(false), child: const Text('Different')),
           FilledButton(onPressed: () => state.answerPair(true), child: const Text('Same')),
         ]),
@@ -147,6 +156,7 @@ class IncomingCard extends StatefulWidget {
 
 class _IncomingCardState extends State<IncomingCard> {
   late final Set<String> _caps = {...widget.req.caps};
+  late bool _rememberCamera = widget.state.hasCameraConsent(widget.req.fromId, widget.req.fromPub);
   static const _label = {
     'view': 'See my screen',
     'control': 'Control my device',
@@ -174,7 +184,7 @@ class _IncomingCardState extends State<IncomingCard> {
       if (r.caps.contains('camera'))
         const Padding(
           padding: EdgeInsets.only(bottom: 8),
-          child: Text('If accepted, RDesk will request Android camera permission and stream the selected camera only while this session is active.'),
+          child: Text('Camera use remains visible on this device through Android privacy indicators and the RDesk active-session status. You can stop it at any time.'),
         ),
       for (final c in r.caps)
         CheckboxListTile(
@@ -194,7 +204,7 @@ class _IncomingCardState extends State<IncomingCard> {
       Row(mainAxisAlignment: MainAxisAlignment.end, children: [
         TextButton(onPressed: widget.state.rejectIncoming, child: const Text('Reject')),
         FilledButton(
-            onPressed: _caps.isEmpty ? null : () => widget.state.acceptIncoming(_caps.toList()),
+            onPressed: _caps.isEmpty ? null : () => widget.state.acceptIncoming(_caps.toList(), rememberCamera: _rememberCamera),
             child: const Text('Accept')),
       ]),
     ]);
