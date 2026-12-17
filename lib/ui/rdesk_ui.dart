@@ -12,30 +12,37 @@ class RDeskPageHeader extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 22),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(eyebrow, style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: const Color(0xFF55D6A5), fontWeight: FontWeight.w800, letterSpacing: 2,
-                )),
-                const SizedBox(height: 8),
-                Text(title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800, fontSize: 28, letterSpacing: -1.1,
-                )),
-                const SizedBox(height: 5),
-                Text(subtitle, style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant, height: 1.4,
-                )),
-              ],
-            ),
-          ),
-          if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-        ],
-      ),
+      child: LayoutBuilder(builder: (context, constraints) {
+        final heading = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(eyebrow, style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: const Color(0xFF55D6A5), fontWeight: FontWeight.w800, letterSpacing: 2,
+            )),
+            const SizedBox(height: 8),
+            Text(title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w800, fontSize: 28, letterSpacing: -1.1,
+            )),
+            const SizedBox(height: 5),
+            Text(subtitle, style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant, height: 1.4,
+            )),
+          ],
+        );
+        if (trailing == null) return heading;
+        if (constraints.maxWidth < 390) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            heading,
+            const SizedBox(height: 12),
+            Align(alignment: Alignment.centerLeft, child: trailing!),
+          ]);
+        }
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: heading),
+          const SizedBox(width: 12),
+          trailing!,
+        ]);
+      }),
     );
   }
 }
