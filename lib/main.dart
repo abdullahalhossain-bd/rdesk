@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'dart:async';\nimport 'dart:ui' as ui;\n\nimport 'package:flutter/material.dart';
 import 'app_state.dart';
 import 'protocol.dart';
 import 'ui/files.dart';
@@ -77,8 +77,30 @@ ThemeData _rdeskTheme(Brightness brightness) {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final state = AppState();
-  await state.init();
-  runApp(RdeskApp(state: state));
+
+  // Flutter framework errors (widget build/layout/paint callbacks).
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    unawaited(state.recordCrash(
+      details.exception,
+      details.stack ?? StackTrace.current,
+      source: 'Flutter framework',
+    ));
+  };
+
+  // Unhandled errors reported by the platform dispatcher.
+  ui.PlatformDispatcher.instance.onError = (error, stack) {
+    unawaited(state.recordCrash(error, stack, source: 'Platform dispatcher'));
+    return true;
+  };
+
+  // Uncaught asynchronous errors in startup and app futures.
+  await runZonedGuarded<Future<void>>(() async {
+    await state.init();
+    runApp(RdeskApp(state: state));
+  }, (error, stack) {
+    unawaited(state.recordCrash(error, stack, source: 'Uncaught async zone'));
+  })!;
 }
 
 class RdeskApp extends StatelessWidget {
