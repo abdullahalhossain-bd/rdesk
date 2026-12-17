@@ -236,7 +236,7 @@ class AppState extends ChangeNotifier {
             lower.contains('rejected') || lower.contains('revoked') ? 'warning'
         : lower.contains('removed') || lower.contains('ended') ? 'notice'
         : 'success';
-    final idMatch = RegExp(r'\\b[0-9]{9}\\b').firstMatch(message);
+    final idMatch = RegExp(r'\b[0-9]{9}\b').firstMatch(message);
     final now = DateTime.now();
     final event = AuditEvent(
       id: '${now.microsecondsSinceEpoch}-${audit.length}',
@@ -566,10 +566,12 @@ class AppState extends ChangeNotifier {
         }
 
       case 'pair.rejected':
+        _log('Pairing rejected by peer');
         pairPrompt = null;
         _notices.add('The other device declined pairing');
 
       case 'pair.failed':
+        _log('Pairing failed: wrong or expired code');
         _notices.add(
           'Pairing failed (wrong or expired code)',
         );
@@ -661,6 +663,7 @@ class AppState extends ChangeNotifier {
         );
 
       case 'session.rejected':
+        _log('Outgoing session request rejected');
         _notices.add(
           'The other device declined the connection',
         );
