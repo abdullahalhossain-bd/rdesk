@@ -338,13 +338,16 @@ class _ViewerScreenState extends State<ViewerScreen> {
                       ],
                     ),
                   ),
-                  FilledButton.tonalIcon(
-                    onPressed: widget.session.canSwitchCamera ? widget.session.switchRemoteCamera : null,
-                    icon: const Icon(Icons.cameraswitch_outlined, size: 17),
-                    label: const Text('Flip'),
-                    style: FilledButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      backgroundColor: const Color(0xFF263832),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: widget.session.connected,
+                    builder: (_, connected, __) => FilledButton.tonalIcon(
+                      onPressed: connected ? widget.session.switchRemoteCamera : null,
+                      icon: const Icon(Icons.cameraswitch_outlined, size: 17),
+                      label: const Text('Flip'),
+                      style: FilledButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        backgroundColor: const Color(0xFF263832),
+                      ),
                     ),
                   ),
                 ],

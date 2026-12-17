@@ -322,8 +322,6 @@ class ViewerSession extends RtcSession {
   }
 
   bool get canControl => caps.contains('control');
-  bool get canSwitchCamera =>
-      caps.contains('camera') && ctl?.state == RTCDataChannelState.RTCDataChannelOpen;
 
   void sendInput(Json msg) {
     if (!canControl || ctl?.state != RTCDataChannelState.RTCDataChannelOpen) return;
