@@ -80,7 +80,7 @@ class _FilesPageState extends State<FilesPage> {
               }),
             ],
           ])),
-          ];
+          ]);
         },
       ),
     ],
