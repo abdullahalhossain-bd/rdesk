@@ -20,6 +20,7 @@ class _HomePageState extends State<HomePage> {
     'view': ('Screen view', Icons.screen_share_outlined),
     'control': ('Remote control', Icons.touch_app_outlined),
     'files': ('File transfer', Icons.folder_outlined),
+    'clipboard': ('Clipboard', Icons.content_paste_rounded),
     'camera': ('Camera', Icons.videocam_outlined),
   };
 
