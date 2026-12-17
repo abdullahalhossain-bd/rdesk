@@ -85,6 +85,7 @@ class AppState extends ChangeNotifier {
   String? statusDetail;
 
   final paired = <Peer>[];
+  final cameraConsents = <String>{};
   final recents = <Recent>[];
   final audit = <String>[];
 
@@ -137,6 +138,12 @@ class AppState extends ChangeNotifier {
       ),
     );
 
+    cameraConsents.addAll(
+      List<String>.from(
+        jsonDecode(await _store.read(key: 'camera_consents') ?? '[]') as List,
+      ),
+    );
+
     recents.addAll(
       load(
         await _store.read(key: 'recents') ?? '[]',
@@ -166,10 +173,29 @@ class AppState extends ChangeNotifier {
 
   // ---------- persistence ----------
 
+  String _peerConsentKey(String id, String pub) => '$id:$pub';
+
+  bool hasCameraConsent(String id, String pub) =>
+      cameraConsents.contains(_peerConsentKey(id, pub));
+
+  Future<void> revokeCameraConsent(Peer peer) async {
+    cameraConsents.remove(_peerConsentKey(peer.id, peer.pub));
+    await _store.write(
+      key: 'camera_consents',
+      value: jsonEncode(cameraConsents.toList()),
+    );
+    _log('Revoked remembered camera permission for ${peer.id}');
+    notifyListeners();
+  }
+
   Future<void> _persist() async {
     await _store.write(
       key: 'paired',
       value: jsonEncode(paired.map((p) => p.toJson()).toList()),
+    );
+    await _store.write(
+      key: 'camera_consents',
+      value: jsonEncode(cameraConsents.toList()),
     );
 
     await _store.write(
@@ -381,6 +407,7 @@ class AppState extends ChangeNotifier {
 
   void removePaired(Peer p) {
     paired.removeWhere((x) => x.id == p.id);
+    cameraConsents.remove(_peerConsentKey(p.id, p.pub));
 
     sig?.send({
       't': 'pair.remove',
@@ -413,9 +440,18 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  void acceptIncoming(List<String> caps) {
+  void acceptIncoming(List<String> caps, {bool rememberCamera = false}) {
     final request = incoming;
     if (request == null) return;
+
+    if (caps.contains('camera') && rememberCamera && request.trusted) {
+      cameraConsents.add(_peerConsentKey(request.fromId, request.fromPub));
+      unawaited(_store.write(
+        key: 'camera_consents',
+        value: jsonEncode(cameraConsents.toList()),
+      ));
+      _log('Remembered camera permission for paired device ${request.fromId}');
+    }
 
     _accepted = request;
     incoming = null;
