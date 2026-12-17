@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'native.dart';
 import 'protocol.dart';
+import 'security_audit.dart';
 import 'rtc_session.dart';
 import 'signaling.dart';
 import 'ui/viewer.dart';
@@ -87,7 +88,8 @@ class AppState extends ChangeNotifier {
   final paired = <Peer>[];
   final cameraConsents = <String>{};
   final recents = <Recent>[];
-  final audit = <String>[];
+  final audit = <AuditEvent>[];
+  bool get auditIntegrityValid => AuditEvent.verify(audit);
 
   IncomingRequest? incoming;
   PairPrompt? pairPrompt;
@@ -151,11 +153,18 @@ class AppState extends ChangeNotifier {
       ),
     );
 
-    audit.addAll(
-      List<String>.from(
-        jsonDecode(await _store.read(key: 'audit') ?? '[]') as List,
-      ),
-    );
+    final savedAudit = jsonDecode(await _store.read(key: 'audit') ?? '[]') as List;
+    final loadedAudit = <AuditEvent>[];
+    for (var i = 0; i < savedAudit.length; i++) {
+      final item = savedAudit[i];
+      if (item is Map<String, dynamic>) {
+        loadedAudit.add(AuditEvent.fromJson(item));
+      } else if (item is String) {
+        loadedAudit.add(AuditEvent.legacy(item, i));
+      }
+    }
+    // Keep the newest 200 entries. Re-seal migrated/trimmed records as one local chain.
+    audit.addAll(AuditEvent.sealNewestFirst(loadedAudit.take(200).toList()));
 
     await refreshAccessibility();
 
@@ -207,17 +216,43 @@ class AppState extends ChangeNotifier {
 
     await _store.write(
       key: 'audit',
-      value: jsonEncode(audit.take(200).toList()),
+      value: jsonEncode(audit.take(200).map((event) => event.toJson()).toList()),
     );
   }
 
   void _log(String message) {
-    audit.insert(
-      0,
-      '${DateTime.now().toIso8601String().substring(0, 19)}  $message',
+    final lower = message.toLowerCase();
+    final type = lower.contains('pair') ? 'pairing'
+        : lower.contains('camera') ? 'camera_permission'
+        : lower.contains('session') || lower.contains('connected to ') ? 'session'
+        : lower.contains('signaling') ? 'connection'
+        : lower.contains('permission') ? 'permission'
+        : lower.contains('device') ? 'device'
+        : 'activity';
+    final outcome = lower.contains('failed') || lower.contains('declined') ||
+            lower.contains('rejected') || lower.contains('revoked') ? 'warning'
+        : lower.contains('removed') || lower.contains('ended') ? 'notice'
+        : 'success';
+    final idMatch = RegExp(r'\\b[0-9]{9}\\b').firstMatch(message);
+    final now = DateTime.now();
+    final event = AuditEvent(
+      id: '${now.microsecondsSinceEpoch}-${audit.length}',
+      timestamp: now.millisecondsSinceEpoch,
+      type: type,
+      outcome: outcome,
+      detail: message,
+      deviceId: idMatch?.group(0),
+      sessionId: null,
     );
-
+    audit
+      ..insert(0, event)
+      ..removeRange(200, audit.length > 200 ? audit.length : 200);
+    final sealed = AuditEvent.sealNewestFirst(audit);
+    audit
+      ..clear()
+      ..addAll(sealed);
     unawaited(_persist());
+    if (!_disposed) notifyListeners();
   }
 
   // ---------- signaling connection ----------
