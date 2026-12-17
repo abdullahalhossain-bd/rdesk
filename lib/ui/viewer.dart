@@ -279,7 +279,14 @@ class _ViewerScreenState extends State<ViewerScreen> {
                       color: Colors.transparent,
                       child: InkWell(
                         borderRadius: BorderRadius.circular(14),
-                        onTap: () => setState(() => _showCameraWindow = !_showCameraWindow),
+                        onTap: () => setState(() {
+                          if (_cameraMode || _showCameraWindow) {
+                            _cameraMode = false;
+                            _showCameraWindow = false;
+                          } else {
+                            _showCameraWindow = true;
+                          }
+                        }),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                           decoration: BoxDecoration(
