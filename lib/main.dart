@@ -5,6 +5,74 @@ import 'ui/files.dart';
 import 'ui/home.dart';
 import 'ui/other.dart';
 
+ThemeData _rdeskTheme(Brightness brightness) {
+  const accent = Color(0xFF55D6A5);
+  final dark = brightness == Brightness.dark;
+  final scheme = ColorScheme.fromSeed(
+    seedColor: accent,
+    brightness: brightness,
+    surface: dark ? const Color(0xFF101817) : const Color(0xFFF5F8F7),
+  );
+  final outline = dark ? const Color(0xFF293633) : const Color(0xFFDCE6E2);
+  return ThemeData(
+    useMaterial3: true,
+    brightness: brightness,
+    colorScheme: scheme,
+    scaffoldBackgroundColor: dark ? const Color(0xFF0A1110) : const Color(0xFFF3F7F5),
+    appBarTheme: AppBarTheme(
+      backgroundColor: dark ? const Color(0xFF0A1110) : const Color(0xFFF3F7F5),
+      foregroundColor: scheme.onSurface,
+      elevation: 0,
+      centerTitle: false,
+      surfaceTintColor: Colors.transparent,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: dark ? const Color(0xFF17221F) : const Color(0xFFEDF3F0),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide(color: outline)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide(color: outline)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: accent, width: 1.5)),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(0, 50),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+        side: BorderSide(color: outline),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      height: 72,
+      backgroundColor: dark ? const Color(0xFF101817) : Colors.white,
+      indicatorColor: accent.withValues(alpha: dark ? .16 : .13),
+      labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+        fontSize: 11,
+        fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+      )),
+      iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+        size: 22,
+        color: states.contains(WidgetState.selected) ? accent : scheme.onSurfaceVariant,
+      )),
+    ),
+    dividerTheme: DividerThemeData(color: outline, thickness: 1, space: 1),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+  );
+}
+
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final state = AppState();
@@ -20,9 +88,9 @@ class RdeskApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'RDesk',
         navigatorKey: state.navKey,
-        theme: ThemeData(colorSchemeSeed: const Color(0xFF1F6FEB), useMaterial3: true),
-        darkTheme: ThemeData(
-            colorSchemeSeed: const Color(0xFF1F6FEB), brightness: Brightness.dark, useMaterial3: true),
+        theme: _rdeskTheme(Brightness.light),
+        darkTheme: _rdeskTheme(Brightness.dark),
+        themeMode: ThemeMode.system,
         builder: (context, child) => Stack(children: [child!, Overlays(state: state)]),
         home: Shell(state: state),
       );
