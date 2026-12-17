@@ -1,266 +1,179 @@
-
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../native.dart';
 import '../protocol.dart';
+import 'rdesk_ui.dart';
 
 class RecentsPage extends StatelessWidget {
-  const RecentsPage({
-    super.key,
-    required this.state,
-  });
-
+  const RecentsPage({super.key, required this.state});
   final AppState state;
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: state,
-      builder: (context, _) {
-        if (state.recents.isEmpty) {
-          return const Center(
-            child: Text('No sessions yet'),
-          );
-        }
-
-        return ListView(
-          children: [
-            for (final recent in state.recents)
-              ListTile(
-                leading: Icon(
-                  recent.role == 'viewer'
-                      ? Icons.cast_connected
-                      : Icons.screen_share,
-                ),
-                title: Text(formatId(recent.id)),
-                subtitle: Text(
-                  '${recent.role == 'viewer' ? 'You connected' : 'Connected to you'} - '
-                  '${DateTime.fromMillisecondsSinceEpoch(recent.ts).toString().substring(0, 16)} - '
-                  '${recent.reason}',
-                ),
-                trailing: Text(
-                  recent.caps.join(', '),
-                  style: const TextStyle(fontSize: 11),
-                ),
-                onTap: recent.role == 'viewer'
-                    ? () => state.connectTo(
-                          recent.id,
-                          recent.caps,
-                        )
-                    : null,
-              ),
-          ],
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: state,
+    builder: (context, _) => ListView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+      children: [
+        const RDeskPageHeader(title: 'Recent sessions', subtitle: 'Your latest remote access activity on this device.'),
+        if (state.recents.isEmpty)
+          const RDeskEmptyState(icon: Icons.history_rounded, title: 'No sessions yet', message: 'Completed remote sessions will appear here.')
+        else
+          RDeskPanel(padding: EdgeInsets.zero, child: Column(children: [
+            for (var i = 0; i < state.recents.length; i++) ...[
+              if (i > 0) const Divider(height: 1),
+              Builder(builder: (context) {
+                final recent = state.recents[i];
+                final viewer = recent.role == 'viewer';
+                final when = DateTime.fromMillisecondsSinceEpoch(recent.ts).toLocal().toString().substring(0, 16);
+                return ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                  leading: Container(
+                    width: 42, height: 42,
+                    decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary.withValues(alpha: .11), borderRadius: BorderRadius.circular(13)),
+                    child: Icon(viewer ? Icons.cast_connected : Icons.screen_share_outlined, color: Theme.of(context).colorScheme.primary),
+                  ),
+                  title: Text(formatId(recent.id), style: const TextStyle(fontWeight: FontWeight.w800)),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('${viewer ? 'Outgoing' : 'Incoming'} · $when\n${recent.caps.join(' · ')} · ${recent.reason}', maxLines: 3),
+                  ),
+                  isThreeLine: true,
+                  trailing: viewer ? IconButton(tooltip: 'Connect again', onPressed: () => state.connectTo(recent.id, recent.caps), icon: const Icon(Icons.refresh_rounded)) : const Icon(Icons.chevron_right_rounded),
+                );
+              }),
+            ],
+          ])),
+      ],
+    ),
+  );
 }
 
 class SecurityPage extends StatelessWidget {
-  const SecurityPage({
-    super.key,
-    required this.state,
-  });
-
+  const SecurityPage({super.key, required this.state});
   final AppState state;
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: state,
-      builder: (context, _) {
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(
-              'Permissions',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: state,
+    builder: (context, _) {
+      final enabled = state.accessibilityOn;
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+        children: [
+          const RDeskPageHeader(title: 'Security & privacy', subtitle: 'Review permissions, trusted devices and local activity.'),
+          RDeskPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const RDeskSectionTitle('Device permissions'),
             ListTile(
-              leading: Icon(
-                state.accessibilityOn
-                    ? Icons.check_circle
-                    : Icons.cancel,
-                color: state.accessibilityOn
-                    ? Colors.green
-                    : Colors.red,
-              ),
-              title: const Text(
-                'Accessibility service (remote control)',
-              ),
-              subtitle: const Text(
-                'Needed only if you want others to control this device. '
-                'You enable it yourself in Android settings; RDesk never '
-                'turns it on silently. It acts only while a session you '
-                'approved with "control" is running.',
-              ),
-              trailing: TextButton(
-                onPressed: Native.openAccessibilitySettings,
-                child: const Text('Open'),
-              ),
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(enabled ? Icons.verified_user_outlined : Icons.shield_outlined, color: enabled ? const Color(0xFF55D6A5) : Theme.of(context).colorScheme.onSurfaceVariant),
+              title: const Text('Accessibility service', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(enabled ? 'Enabled · remote control is available' : 'Disabled · remote control is unavailable'),
+              trailing: TextButton(onPressed: Native.openAccessibilitySettings, child: const Text('Manage')),
             ),
+            const Divider(height: 20),
             const ListTile(
-              leading: Icon(Icons.screen_share),
-              title: Text('Screen capture'),
-              subtitle: Text(
-                'Android asks you each time a session starts. '
-                'Secure screens (banking, passwords) appear black by design.',
-              ),
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.screen_share_outlined),
+              title: Text('Screen capture', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text('Android asks for screen-capture permission when a session starts. Secure screens remain protected.'),
             ),
-            const Divider(),
-            Text(
-              'Your key fingerprint',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            SelectableText(
-              fingerprintOfPub(state.identity.pub),
-              style: const TextStyle(
-                fontFamily: 'monospace',
-              ),
-            ),
-            const Divider(),
-            Text(
-              'Paired devices',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+          ])),
+          RDeskPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const RDeskSectionTitle('Device identity'),
+            const Text('Public-key fingerprint'),
+            const SizedBox(height: 8),
+            SelectableText(fingerprintOfPub(state.identity.pub), style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFamily: 'monospace', height: 1.6)),
+            const SizedBox(height: 9),
+            Text('Compare this fingerprint with the other device when verifying identity.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          ])),
+          RDeskPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            RDeskSectionTitle('Trusted devices', trailing: Text('${state.paired.length}', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w800))),
             if (state.paired.isEmpty)
-              const Text('None'),
-            for (final peer in state.paired)
-              ListTile(
-                title: Text(formatId(peer.id)),
-                subtitle: state.hasCameraConsent(peer.id, peer.pub)
-                    ? const Text('Remembered camera permission is enabled')
-                    : const Text('Camera permission is not remembered'),
-                trailing: Wrap(
-                  spacing: 4,
-                  children: [
-                    if (state.hasCameraConsent(peer.id, peer.pub))
-                      IconButton(
-                        icon: const Icon(Icons.videocam_off),
-                        tooltip: 'Revoke remembered camera permission',
-                        onPressed: () => state.revokeCameraConsent(peer),
-                      ),
-                    IconButton(
-                      icon: const Icon(Icons.link_off),
-                      tooltip: 'Remove paired device',
-                      onPressed: () => state.removePaired(peer),
-                    ),
-                  ],
+              const Text('No paired devices yet.')
+            else
+              for (final peer in state.paired)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.devices_other_rounded),
+                  title: Text(formatId(peer.id), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(state.hasCameraConsent(peer.id, peer.pub) ? 'Remembered camera permission enabled' : 'Camera permission not remembered'),
+                  trailing: PopupMenuButton<String>(
+                    tooltip: 'Device options',
+                    onSelected: (value) {
+                      if (value == 'revoke') state.revokeCameraConsent(peer);
+                      if (value == 'remove') state.removePaired(peer);
+                    },
+                    itemBuilder: (_) => [
+                      if (state.hasCameraConsent(peer.id, peer.pub))
+                        const PopupMenuItem(value: 'revoke', child: Text('Revoke camera permission')),
+                      const PopupMenuItem(value: 'remove', child: Text('Remove trusted device')),
+                    ],
+                  ),
                 ),
-              ),
-            const Divider(),
-            if (state.host != null || state.viewer != null)
-              FilledButton.tonal(
-                onPressed: state.endActive,
-                child: const Text('Disconnect active session'),
-              ),
-            Text(
-              'Activity log (this device)',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            for (final entry in state.audit.take(50))
-              Text(
-                entry,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontFamily: 'monospace',
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
+          ])),
+          if (state.host != null || state.viewer != null)
+            RDeskPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const RDeskSectionTitle('Active session'),
+              const Text('A remote session is currently active on this device.'),
+              const SizedBox(height: 12),
+              SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: state.endActive, icon: const Icon(Icons.link_off_rounded), label: const Text('End active session'))),
+            ])),
+          RDeskPanel(padding: EdgeInsets.zero, child: ExpansionTile(
+            leading: const Icon(Icons.receipt_long_outlined),
+            title: const Text('Activity log', style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: Text('${state.audit.length} local events'),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            children: [
+              if (state.audit.isEmpty)
+                const Text('No activity recorded.')
+              else
+                for (final entry in state.audit.take(50))
+                  Padding(padding: const EdgeInsets.only(bottom: 8), child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(entry, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFamily: 'monospace')),
+                  )),
+            ],
+          )),
+        ],
+      );
+    },
+  );
 }
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({
-    super.key,
-    required this.state,
-  });
-
+  const SettingsPage({super.key, required this.state});
   final AppState state;
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: state,
-      builder: (context, _) {
-        final online = state.status == 'online';
-        final connecting = state.status == 'connecting';
-
-        final statusText = online
-            ? 'Connected'
-            : connecting
-                ? 'Connecting...'
-                : 'Offline - reconnecting automatically';
-
-        final statusColor = online
-            ? Colors.green
-            : connecting
-                ? Colors.orange
-                : Colors.red;
-
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(
-              'Settings',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Connection',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.circle,
-                          size: 12,
-                          color: statusColor,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          statusText,
-                          style: TextStyle(
-                            color: statusColor,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'RDesk manages the connection automatically. '
-                      'It connects when the app starts and retries '
-                      'automatically if the connection is interrupted.',
-                    ),
-                    if (state.statusDetail != null && !online) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        state.statusDetail!,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: state,
+    builder: (context, _) {
+      final online = state.status == 'online';
+      final connecting = state.status == 'connecting';
+      final color = online ? const Color(0xFF55D6A5) : connecting ? const Color(0xFFE6B65C) : Theme.of(context).colorScheme.error;
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+        children: [
+          const RDeskPageHeader(title: 'Settings', subtitle: 'Connection preferences and app information.'),
+          RDeskPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const RDeskSectionTitle('Signaling connection'),
+            RDeskStatusBadge(label: online ? 'CONNECTED' : connecting ? 'CONNECTING' : 'OFFLINE', color: color, icon: online ? Icons.check_circle : connecting ? Icons.sync : Icons.cloud_off_outlined),
+            const SizedBox(height: 13),
+            const Text('RDesk connects to its signaling service automatically when the app starts and retries if the connection is interrupted.'),
+            if (state.statusDetail != null && !online) ...[
+              const SizedBox(height: 12),
+              SelectableText(state.statusDetail!, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error)),
+            ],
+          ])),
+          RDeskPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const RDeskSectionTitle('About RDesk'),
+            const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.devices_rounded), title: Text('RDesk'), subtitle: Text('Remote device access')),
+            const Divider(height: 16),
+            const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.lock_outline_rounded), title: Text('Privacy by approval'), subtitle: Text('Incoming access requests require permission from the device owner.')),
+          ])),
+        ],
+      );
+    },
+  );
 }
