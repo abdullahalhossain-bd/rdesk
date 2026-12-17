@@ -152,26 +152,6 @@ class _ViewerScreenState extends State<ViewerScreen> {
     );
   }
 
-  Widget _sourceSwitcher() => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-        child: Row(children: [
-          Expanded(
-            child: SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: false, icon: Icon(Icons.screen_share_outlined), label: Text('Screen')),
-                ButtonSegment(value: true, icon: Icon(Icons.camera_alt_outlined), label: Text('Camera')),
-              ],
-              selected: {_cameraMode},
-              onSelectionChanged: (value) => setState(() {
-                _cameraMode = value.first;
-                _start = null;
-                _last = null;
-              }),
-            ),
-          ),
-        ]),
-      );
-
   Widget _connectionBadge() => ValueListenableBuilder<String>(
         valueListenable: widget.session.quality,
         builder: (_, quality, __) {
