@@ -1,0 +1,188 @@
+import 'package:flutter/material.dart';
+import 'app_state.dart';
+import 'protocol.dart';
+import 'ui/files.dart';
+import 'ui/home.dart';
+import 'ui/other.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final state = AppState();
+  await state.init();
+  runApp(RdeskApp(state: state));
+}
+
+class RdeskApp extends StatelessWidget {
+  const RdeskApp({super.key, required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'RDesk',
+        navigatorKey: state.navKey,
+        theme: ThemeData(colorSchemeSeed: const Color(0xFF1F6FEB), useMaterial3: true),
+        darkTheme: ThemeData(
+            colorSchemeSeed: const Color(0xFF1F6FEB), brightness: Brightness.dark, useMaterial3: true),
+        builder: (context, child) => Stack(children: [child!, Overlays(state: state)]),
+        home: Shell(state: state),
+      );
+}
+
+class Shell extends StatefulWidget {
+  const Shell({super.key, required this.state});
+  final AppState state;
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> with WidgetsBindingObserver {
+  int _i = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.state.notices.listen((n) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(n)));
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) widget.state.refreshAccessibility();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.state;
+    final pages = [
+      HomePage(state: s),
+      const FilesPage(),
+      RecentsPage(state: s),
+      SecurityPage(state: s),
+      SettingsPage(state: s),
+    ];
+    return ListenableBuilder(
+      listenable: s,
+      builder: (_, __) => Scaffold(
+        body: SafeArea(child: pages[_i]),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _i,
+          onDestinationSelected: (i) => setState(() => _i = i),
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.devices), label: 'Home'),
+            NavigationDestination(icon: Icon(Icons.folder_open), label: 'Files'),
+            NavigationDestination(icon: Icon(Icons.history), label: 'Recent'),
+            NavigationDestination(icon: Icon(Icons.shield_outlined), label: 'Security'),
+            NavigationDestination(icon: Icon(Icons.settings), label: 'Settings'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Full-screen prompts that must be visible on every tab: incoming connection + pairing SAS.
+class Overlays extends StatelessWidget {
+  const Overlays({super.key, required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: state,
+        builder: (_, __) {
+          final r = state.incoming, p = state.pairPrompt;
+          if (r == null && p == null) return const SizedBox.shrink();
+          return Positioned.fill(
+            child: Material(
+              color: Colors.black54,
+              child: Center(
+                child: Card(
+                  margin: const EdgeInsets.all(24),
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: r != null ? IncomingCard(state: state, req: r) : PairCard(state: state, p: p!),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+}
+
+class PairCard extends StatelessWidget {
+  const PairCard({super.key, required this.state, required this.p});
+  final AppState state;
+  final PairPrompt p;
+  @override
+  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('Pair with ${formatId(p.peerId)}?', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 12),
+        const Text('Both screens must show the same number:'),
+        Text(p.sas, style: const TextStyle(fontSize: 40, letterSpacing: 6, fontWeight: FontWeight.bold)),
+        const Text('If the numbers differ, tap "Different" - someone may be intercepting.',
+            textAlign: TextAlign.center),
+        const SizedBox(height: 12),
+        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          TextButton(onPressed: () => state.answerPair(false), child: const Text('Different')),
+          FilledButton(onPressed: () => state.answerPair(true), child: const Text('Same')),
+        ]),
+      ]);
+}
+
+class IncomingCard extends StatefulWidget {
+  const IncomingCard({super.key, required this.state, required this.req});
+  final AppState state;
+  final IncomingRequest req;
+  @override
+  State<IncomingCard> createState() => _IncomingCardState();
+}
+
+class _IncomingCardState extends State<IncomingCard> {
+  late final Set<String> _caps = {...widget.req.caps};
+  static const _label = {
+    'view': 'See my screen',
+    'control': 'Control my device',
+    'files': 'Transfer files',
+    'clipboard': 'Share clipboard',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.req;
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Incoming connection', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 8),
+      Text('Device ${formatId(r.fromId)}', style: const TextStyle(fontSize: 18)),
+      Text(r.trusted ? 'Paired device' : 'Not paired - only accept if you know this device',
+          style: TextStyle(color: r.trusted ? Colors.green : Colors.orange)),
+      if (r.caps.contains('control') && !widget.state.accessibilityOn)
+        const Padding(
+          padding: EdgeInsets.only(top: 8),
+          child: Text('Remote control needs the RDesk Accessibility service (Security tab). '
+              'Without it the viewer can only watch.'),
+        ),
+      const SizedBox(height: 8),
+      for (final c in r.caps)
+        CheckboxListTile(
+          dense: true,
+          value: _caps.contains(c),
+          title: Text(_label[c] ?? c),
+          onChanged: (v) => setState(() => v! ? _caps.add(c) : _caps.remove(c)),
+        ),
+      Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+        TextButton(onPressed: widget.state.rejectIncoming, child: const Text('Reject')),
+        FilledButton(
+            onPressed: _caps.isEmpty ? null : () => widget.state.acceptIncoming(_caps.toList()),
+            child: const Text('Accept')),
+      ]),
+    ]);
+  }
+}

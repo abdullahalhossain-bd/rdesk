@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RDesk</string>
+    <string name="accessibility_service_label">RDesk remote control</string>
+    <string name="accessibility_description">Lets a person you approved tap, swipe and type on this device during a remote session you accepted. It does nothing when no approved control session is running.</string>
+</resources>

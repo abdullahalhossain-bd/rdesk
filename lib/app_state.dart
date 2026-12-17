@@ -1,0 +1,661 @@
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import 'native.dart';
+import 'protocol.dart';
+import 'rtc_session.dart';
+import 'signaling.dart';
+import 'ui/viewer.dart';
+
+class Peer {
+  Peer(this.id, this.pub);
+
+  final String id, pub;
+
+  Json toJson() => {'id': id, 'pub': pub};
+
+  factory Peer.fromJson(Json j) =>
+      Peer(j['id'] as String, j['pub'] as String);
+}
+
+class Recent {
+  Recent(this.id, this.role, this.ts, this.caps, this.reason);
+
+  final String id, role, reason;
+  final int ts;
+  final List<String> caps;
+
+  Json toJson() => {
+        'id': id,
+        'role': role,
+        'ts': ts,
+        'caps': caps,
+        'reason': reason,
+      };
+
+  factory Recent.fromJson(Json j) => Recent(
+        j['id'] as String,
+        j['role'] as String,
+        j['ts'] as int,
+        List<String>.from(j['caps'] as List),
+        j['reason'] as String,
+      );
+}
+
+class IncomingRequest {
+  IncomingRequest(
+    this.sessionId,
+    this.fromId,
+    this.fromPub,
+    this.caps,
+    this.trusted,
+  );
+
+  final String sessionId, fromId, fromPub;
+  final List<String> caps;
+  final bool trusted;
+}
+
+class PairPrompt {
+  PairPrompt(this.peerId, this.peerPub, this.sas);
+
+  final String peerId, peerPub, sas;
+}
+
+class AppState extends ChangeNotifier {
+  static const _store = FlutterSecureStorage();
+
+  // Signaling server is fixed internally. Users cannot change it.
+  static const String _signalingServerUrl =
+      'wss://rdesk-signaling.mda403159.workers.dev/ws';
+
+  final navKey = GlobalKey<NavigatorState>();
+
+  late DeviceIdentity identity;
+
+  SignalingClient? sig;
+
+  String get serverUrl => _signalingServerUrl;
+
+  String status = 'offline'; // offline | connecting | online
+  String? statusDetail;
+
+  final paired = <Peer>[];
+  final recents = <Recent>[];
+  final audit = <String>[];
+
+  IncomingRequest? incoming;
+  PairPrompt? pairPrompt;
+  String? pairCode;
+
+  bool accessibilityOn = false;
+
+  HostSession? host;
+  ViewerSession? viewer;
+
+  Timer? _retry;
+  int _delay = 2;
+  int _connectionGeneration = 0;
+  bool _connecting = false;
+  bool _disposed = false;
+
+  IncomingRequest? _accepted;
+  StreamSubscription<Json>? _sub;
+
+  final _notices = StreamController<String>.broadcast();
+
+  Stream<String> get notices => _notices.stream;
+
+  // ---------- initialization ----------
+
+  Future<void> init() async {
+    final seed = await _store.read(key: 'seed');
+
+    if (seed == null) {
+      identity = await DeviceIdentity.generate();
+      await _store.write(
+        key: 'seed',
+        value: b64u(await identity.seed()),
+      );
+    } else {
+      identity = await DeviceIdentity.fromSeed(unb64u(seed));
+    }
+
+    List<T> load<T>(String value, T Function(Json) factory) {
+      final decoded = jsonDecode(value) as List;
+      return decoded.map((e) => factory(e as Json)).toList();
+    }
+
+    paired.addAll(
+      load(
+        await _store.read(key: 'paired') ?? '[]',
+        Peer.fromJson,
+      ),
+    );
+
+    recents.addAll(
+      load(
+        await _store.read(key: 'recents') ?? '[]',
+        Recent.fromJson,
+      ),
+    );
+
+    audit.addAll(
+      List<String>.from(
+        jsonDecode(await _store.read(key: 'audit') ?? '[]') as List,
+      ),
+    );
+
+    await refreshAccessibility();
+
+    // Automatically connect every time the app starts.
+    unawaited(connect());
+  }
+
+  Future<void> refreshAccessibility() async {
+    accessibilityOn = await Native.accessibilityEnabled();
+
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  // ---------- persistence ----------
+
+  Future<void> _persist() async {
+    await _store.write(
+      key: 'paired',
+      value: jsonEncode(paired.map((p) => p.toJson()).toList()),
+    );
+
+    await _store.write(
+      key: 'recents',
+      value: jsonEncode(
+        recents.take(50).map((r) => r.toJson()).toList(),
+      ),
+    );
+
+    await _store.write(
+      key: 'audit',
+      value: jsonEncode(audit.take(200).toList()),
+    );
+  }
+
+  void _log(String message) {
+    audit.insert(
+      0,
+      '${DateTime.now().toIso8601String().substring(0, 19)}  $message',
+    );
+
+    unawaited(_persist());
+  }
+
+  // ---------- signaling connection ----------
+
+  Future<void> connect() async {
+    if (_disposed || _connecting || status == 'online') {
+      return;
+    }
+
+    _retry?.cancel();
+    _retry = null;
+
+    _connecting = true;
+
+    final generation = ++_connectionGeneration;
+    final client = SignalingClient(identity);
+
+    status = 'connecting';
+    statusDetail = null;
+    notifyListeners();
+
+    try {
+      await client.connect(Uri.parse(_signalingServerUrl));
+
+      // Ignore a connection that became outdated while connecting.
+      if (_disposed || generation != _connectionGeneration) {
+        await client.close();
+        return;
+      }
+
+      await _sub?.cancel();
+
+      sig = client;
+      _sub = client.events.listen(
+        _onEvent,
+        onError: (Object error) {
+          if (_disposed || generation != _connectionGeneration) {
+            return;
+          }
+
+          statusDetail = error.toString();
+          _handleConnectionClosed();
+        },
+        onDone: () {
+          if (_disposed || generation != _connectionGeneration) {
+            return;
+          }
+
+          _handleConnectionClosed();
+        },
+      );
+
+      status = 'online';
+      statusDetail = null;
+      _delay = 2;
+
+      _log('Connected to signaling server');
+    } catch (e) {
+      if (!_disposed && generation == _connectionGeneration) {
+        status = 'offline';
+        statusDetail = e.toString();
+
+        _log('Signaling connection failed: $e');
+        _scheduleRetry();
+      }
+
+      try {
+        await client.close();
+      } catch (_) {
+        // Ignore cleanup errors.
+      }
+    } finally {
+      _connecting = false;
+
+      if (!_disposed) {
+        notifyListeners();
+      }
+    }
+  }
+
+  void _handleConnectionClosed() {
+    if (_disposed) return;
+
+    sig = null;
+    status = 'offline';
+
+    if (statusDetail == null) {
+      statusDetail = 'Connection lost. Reconnecting...';
+    }
+
+    _scheduleRetry();
+    notifyListeners();
+  }
+
+  void _scheduleRetry() {
+    if (_disposed || _retry != null) return;
+
+    final waitSeconds = _delay;
+
+    _retry = Timer(
+      Duration(seconds: waitSeconds),
+      () {
+        _retry = null;
+        unawaited(connect());
+      },
+    );
+
+    _delay = (_delay * 2).clamp(2, 30);
+  }
+
+  // Manual disconnect is retained for internal use.
+  // It does not automatically reconnect after being called.
+  Future<void> disconnect() async {
+    _retry?.cancel();
+    _retry = null;
+
+    _connectionGeneration++;
+
+    await _sub?.cancel();
+    _sub = null;
+
+    final oldClient = sig;
+    sig = null;
+
+    try {
+      await oldClient?.close();
+    } catch (_) {
+      // Ignore cleanup errors.
+    }
+
+    status = 'offline';
+    statusDetail = 'Disconnected';
+
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  // ---------- pairing ----------
+
+  void startPairOffer() {
+    if (status == 'online') {
+      sig?.pairOffer();
+    }
+  }
+
+  void claimPair(String id, String code) {
+    final target = id.replaceAll(RegExp(r'\D'), '');
+
+    if (status == 'online') {
+      sig?.pairClaim(target, code.trim());
+    }
+  }
+
+  void answerPair(bool ok) {
+    final p = pairPrompt;
+    if (p == null) return;
+
+    sig?.pairConfirm(p.peerId, ok);
+
+    if (!ok) {
+      pairPrompt = null;
+      _log('Pairing with ${p.peerId} declined');
+    }
+
+    notifyListeners();
+  }
+
+  void removePaired(Peer p) {
+    paired.removeWhere((x) => x.id == p.id);
+
+    sig?.send({
+      't': 'pair.remove',
+      'peer': p.id,
+    });
+
+    _log('Removed paired device ${p.id}');
+    notifyListeners();
+  }
+
+  // ---------- sessions ----------
+
+  void connectTo(String id, List<String> caps) {
+    final target = id.replaceAll(RegExp(r'\D'), '');
+
+    if (sig == null || status != 'online') {
+      _notices.add('Not connected to the signaling server');
+      return;
+    }
+
+    if (target.length != 9) {
+      _notices.add('Enter a 9-digit device ID');
+      return;
+    }
+
+    sig!.requestSession(target, caps);
+
+    _notices.add(
+      'Waiting for the other device to approve...',
+    );
+  }
+
+  void acceptIncoming(List<String> caps) {
+    final request = incoming;
+    if (request == null) return;
+
+    _accepted = request;
+    incoming = null;
+
+    sig?.accept(request.sessionId, caps);
+
+    _log(
+      'Accepted ${request.fromId} with ${caps.join(',')}',
+    );
+
+    notifyListeners();
+  }
+
+  void rejectIncoming() {
+    final request = incoming;
+    if (request == null) return;
+
+    incoming = null;
+    sig?.reject(request.sessionId);
+
+    _log('Rejected ${request.fromId}');
+    notifyListeners();
+  }
+
+  void _addRecent(
+    String id,
+    String role,
+    List<String> caps,
+    String reason,
+  ) {
+    recents.insert(
+      0,
+      Recent(
+        id,
+        role,
+        DateTime.now().millisecondsSinceEpoch,
+        caps,
+        reason,
+      ),
+    );
+
+    _log('Session ($role) with $id ended: $reason');
+    notifyListeners();
+  }
+
+  // ---------- signaling events ----------
+
+  void _onEvent(Json message) {
+    if (_disposed) return;
+
+    switch (message['t']) {
+      case 'closed':
+        _handleConnectionClosed();
+
+      case 'pair.code':
+        pairCode = message['code'] as String;
+
+      case 'pair.done':
+        final peer = message['peer'] as Json;
+
+        pairPrompt = PairPrompt(
+          peer['deviceId'] as String,
+          peer['pub'] as String,
+          sas(identity.pub, peer['pub'] as String),
+        );
+
+      case 'pair.confirmed':
+        final id = message['peer'] as String;
+        final prompt = pairPrompt;
+
+        if (prompt != null && prompt.peerId == id) {
+          paired.removeWhere((p) => p.id == id);
+          paired.add(Peer(id, prompt.peerPub));
+
+          pairPrompt = null;
+
+          _log('Paired with $id');
+          _notices.add('Paired with ${formatId(id)}');
+        }
+
+      case 'pair.rejected':
+        pairPrompt = null;
+        _notices.add('The other device declined pairing');
+
+      case 'pair.failed':
+        _notices.add(
+          'Pairing failed (wrong or expired code)',
+        );
+
+      case 'pair.removed':
+        paired.removeWhere((p) => p.id == message['peer']);
+
+      case 'session.incoming':
+        final from = message['from'] as Json;
+        final id = from['deviceId'] as String;
+        final pub = from['pub'] as String;
+
+        incoming = IncomingRequest(
+          message['sessionId'] as String,
+          id,
+          pub,
+          List<String>.from(message['caps'] as List),
+          paired.any(
+            (p) => p.id == id && p.pub == pub,
+          ),
+        );
+
+        _log('Incoming request from $id');
+
+      case 'session.ended':
+        if (incoming?.sessionId == message['sessionId']) {
+          incoming = null;
+          _notices.add('The connection request expired');
+        }
+
+      case 'session.started':
+        final request = _accepted;
+
+        if (request != null &&
+            request.sessionId == message['sessionId'] &&
+            sig != null) {
+          final granted = List<String>.from(
+            message['caps'] as List,
+          );
+
+          final session = HostSession(
+            sig!,
+            identity,
+            request.sessionId,
+            request.fromPub,
+            granted,
+            (reason) => _hostEnded(
+              request.fromId,
+              granted,
+              reason,
+            ),
+          );
+
+          host = session;
+          session.start(message['turn'] as Json?);
+        }
+
+      case 'session.accepted':
+        final hostData = message['host'] as Json;
+        final caps = List<String>.from(
+          message['caps'] as List,
+        );
+
+        final id = hostData['deviceId'] as String;
+
+        final session = ViewerSession(
+          sig!,
+          identity,
+          message['sessionId'] as String,
+          hostData['pub'] as String,
+          caps,
+          (reason) => _viewerEnded(id, caps, reason),
+        );
+
+        viewer = session;
+        session.start(message['turn'] as Json?);
+
+        navKey.currentState?.push(
+          MaterialPageRoute(
+            builder: (_) => ViewerScreen(
+              session: session,
+              peerId: id,
+            ),
+          ),
+        );
+
+        _log(
+          'Connected to $id as viewer (${caps.join(',')})',
+        );
+
+      case 'session.rejected':
+        _notices.add(
+          'The other device declined the connection',
+        );
+
+      case 'error':
+        _notices.add(
+          _errorText(message['code'] as String?),
+        );
+    }
+
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  String _errorText(String? code) => switch (code) {
+        'unavailable' =>
+          'Device is offline or the ID is wrong',
+        'busy' =>
+          'Device is busy in another session',
+        'too_many_requests' =>
+          'Too many attempts, wait a minute',
+        'bad_caps' =>
+          'Select at least one permission',
+        _ => 'Error: $code',
+      };
+
+  // ---------- session callbacks ----------
+
+  void _hostEnded(
+    String peer,
+    List<String> caps,
+    String reason,
+  ) {
+    host = null;
+    _accepted = null;
+
+    _addRecent(peer, 'host', caps, reason);
+  }
+
+  void _viewerEnded(
+    String peer,
+    List<String> caps,
+    String reason,
+  ) {
+    viewer = null;
+
+    navKey.currentState?.maybePop();
+
+    _addRecent(peer, 'viewer', caps, reason);
+
+    if (reason == 'bad_signature') {
+      _notices.add(
+        'Security check failed: connection refused',
+      );
+    }
+  }
+
+  Future<void> endActive() async {
+    await host?.end('ended_by_user');
+    await viewer?.end('ended_by_user');
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+
+    _retry?.cancel();
+    _retry = null;
+
+    _connectionGeneration++;
+
+    unawaited(_sub?.cancel() ?? Future<void>.value());
+
+    final oldClient = sig;
+    sig = null;
+
+    if (oldClient != null) {
+      unawaited(oldClient.close());
+    }
+
+    unawaited(_notices.close());
+
+    super.dispose();
+  }
+}

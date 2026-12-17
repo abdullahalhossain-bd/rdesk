@@ -1,0 +1,30 @@
+import 'dart:io' show Platform;
+import 'package:flutter/services.dart';
+
+/// Bridge to Kotlin (MainActivity / RdAccessibilityService). All calls are no-ops off Android.
+class Native {
+  static const _ch = MethodChannel('rdesk/native');
+  static bool get _ok => Platform.isAndroid;
+
+  static Future<bool> accessibilityEnabled() async =>
+      _ok && (await _ch.invokeMethod<bool>('accessibilityEnabled') ?? false);
+  static Future<void> openAccessibilitySettings() async {
+    if (_ok) await _ch.invokeMethod('openAccessibilitySettings');
+  }
+
+  /// The native side ignores every input command unless this is true (set only while a
+  /// session with the 'control' capability is running).
+  static Future<void> setControlEnabled(bool v) async {
+    if (_ok) await _ch.invokeMethod('setControlEnabled', {'v': v});
+  }
+
+  static Future<bool> tap(double x, double y) => _call('tap', {'x': x, 'y': y});
+  static Future<bool> longPress(double x, double y) => _call('longPress', {'x': x, 'y': y});
+  static Future<bool> swipe(double x1, double y1, double x2, double y2, int ms) =>
+      _call('swipe', {'x1': x1, 'y1': y1, 'x2': x2, 'y2': y2, 'ms': ms});
+  static Future<bool> nav(String a) => _call('nav', {'a': a});
+  static Future<bool> text(String s) => _call('text', {'s': s});
+
+  static Future<bool> _call(String m, Map<String, Object?> a) async =>
+      _ok && (await _ch.invokeMethod<bool>(m, a) ?? false);
+}

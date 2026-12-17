@@ -1,0 +1,28 @@
+name: rdesk_app
+description: Remote desktop client (Android first) - original project, WebRTC based.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+# NOTE: version ranges below were written without access to pub.dev. Run `flutter pub upgrade`
+# and adjust if the resolver complains.
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_webrtc: ^0.12.4
+  web_socket_channel: ^3.0.1
+  cryptography: ^2.7.0
+  crypto: ^3.0.5
+  flutter_secure_storage: ^11.2.0
+  file_picker: ^13.6.3
+  path_provider: ^2.1.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
