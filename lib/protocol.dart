@@ -1,5 +1,6 @@
 // Dart port of rdesk-signaling/src/protocol.ts. Formats MUST stay byte-identical.
 import 'dart:convert';
+import 'dart:isolate';
 import 'package:crypto/crypto.dart' as c;
 import 'package:cryptography/cryptography.dart';
 
@@ -66,8 +67,23 @@ class DeviceIdentity {
   Future<List<int>> seed() => _kp.extractPrivateKeyBytes();
   String get deviceId => deviceIdFromPub(pub);
 
-  Future<String> sign(String message) async =>
-      b64u((await _ed.sign(utf8.encode(message), keyPair: _kp)).bytes);
+  /// Run CPU-heavy Ed25519 signing away from Flutter's UI isolate.
+  ///
+  /// The seed is sent to the worker isolate and the same RFC 8032 key is
+  /// reconstructed there. This keeps the wire format and public identity
+  /// unchanged while preventing signing from blocking the WebSocket timeout.
+  Future<String> sign(String message) async {
+    final seedBytes = await _kp.extractPrivateKeyBytes();
+    final messageBytes = utf8.encode(message);
+
+    final signature = await Isolate.run(() async {
+      final algorithm = Ed25519();
+      final keyPair = await algorithm.newKeyPairFromSeed(seedBytes);
+      return (await algorithm.sign(messageBytes, keyPair: keyPair)).bytes;
+    });
+
+    return b64u(signature);
+  }
 }
 
 Future<bool> verifySig(String pub, String message, Object? sig) async {
