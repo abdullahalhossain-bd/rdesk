@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../native.dart';
@@ -121,18 +122,63 @@ class SecurityPage extends StatelessWidget {
             ])),
           RDeskPanel(padding: EdgeInsets.zero, child: ExpansionTile(
             leading: const Icon(Icons.receipt_long_outlined),
-            title: const Text('Activity log', style: TextStyle(fontWeight: FontWeight.w800)),
-            subtitle: Text('${state.audit.length} local events'),
+            title: const Text('Security audit log', style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: Text('${state.audit.length} local events · newest first'),
             childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: [
+              Row(children: [
+                Icon(state.auditIntegrityValid ? Icons.verified_user_outlined : Icons.gpp_bad_outlined,
+                    color: state.auditIntegrityValid ? const Color(0xFF55D6A5) : Theme.of(context).colorScheme.error, size: 18),
+                const SizedBox(width: 8),
+                Expanded(child: Text(
+                  state.auditIntegrityValid ? 'Local hash-chain integrity verified' : 'Integrity check failed — log may have been modified',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: state.auditIntegrityValid ? const Color(0xFF55D6A5) : Theme.of(context).colorScheme.error,
+                    fontWeight: FontWeight.w700,
+                  ),
+                )),
+                IconButton(
+                  tooltip: 'Copy audit log as JSON',
+                  onPressed: state.audit.isEmpty ? null : () {
+                    final json = state.audit.map((event) => event.toJson()).toList();
+                    Clipboard.setData(ClipboardData(text: jsonEncode(json)));
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Audit log copied as JSON')));
+                  },
+                  icon: const Icon(Icons.copy_all_rounded),
+                ),
+              ]),
+              const Divider(height: 18),
               if (state.audit.isEmpty)
-                const Text('No activity recorded.')
+                const Text('No security events recorded yet.')
               else
-                for (final entry in state.audit.take(50))
-                  Padding(padding: const EdgeInsets.only(bottom: 8), child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(entry, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFamily: 'monospace')),
-                  )),
+                for (final event in state.audit.take(100))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(
+                        event.outcome == 'warning' ? Icons.warning_amber_rounded
+                            : event.outcome == 'success' ? Icons.check_circle_outline_rounded
+                            : Icons.info_outline_rounded,
+                        size: 18,
+                        color: event.outcome == 'warning' ? Colors.orange : Theme.of(context).colorScheme.primary,
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(event.detail, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${DateTime.fromMillisecondsSinceEpoch(event.timestamp).toLocal().toString().substring(0, 19)} · ${event.type.toUpperCase()} · ${event.outcome.toUpperCase()}'
+                          '${event.deviceId == null ? '' : ' · Device ${event.deviceId}'}',
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(fontFamily: 'monospace', color: Theme.of(context).colorScheme.onSurfaceVariant),
+                        ),
+                        Text('Hash: ${event.hash.substring(0, event.hash.length > 16 ? 16 : event.hash.length)}…',
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(fontFamily: 'monospace', color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                      ])),
+                    ]),
+                  ),
+              const SizedBox(height: 4),
+              Text('Logs are stored locally (up to 200 events). Hash chaining detects accidental or unsophisticated edits; it is not server-backed or tamper-proof against a compromised device.',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ],
           )),
         ],
