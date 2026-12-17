@@ -144,7 +144,9 @@ class SignalingClient {
 
           final signature = await identity.sign(authMessage(nonce));
 
-          if (!identical(_ch, ch) || _closed) return;
+          // During authentication _closed is intentionally true. The active
+          // connection is identified by _connecting until the server sends ready.
+          if (!identical(_ch, ch) || !_connecting) return;
 
           ch.sink.add(jsonEncode({
             't': 'hello',
