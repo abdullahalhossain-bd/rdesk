@@ -19,13 +19,13 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "startProjectionService" -> {
-                    val intent = Intent(this, RDeskProjectionService::class.java)
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                        startForegroundService(intent)
-                    } else {
-                        startService(intent)
+                    RDeskProjectionService.start(this) { error ->
+                        if (error == null) {
+                            result.success(null)
+                        } else {
+                            result.error("projection_service_start_failed", error, null)
+                        }
                     }
-                    result.success(null)
                 }
                 "stopProjectionService" -> {
                     stopService(Intent(this, RDeskProjectionService::class.java))
