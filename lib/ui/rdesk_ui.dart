@@ -95,7 +95,6 @@ class RDeskStatusBadge extends StatelessWidget {
       Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: .2)),
     ]),
   );
-}
 
 class RDeskSectionTitle extends StatelessWidget {
   const RDeskSectionTitle(this.title, {super.key, this.trailing});
@@ -121,6 +120,7 @@ class RDeskEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Center(child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 48),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
