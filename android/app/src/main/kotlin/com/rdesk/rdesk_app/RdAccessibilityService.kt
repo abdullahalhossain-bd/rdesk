@@ -45,20 +45,40 @@ class RdAccessibilityService : AccessibilityService() {
 
     private fun dispatch(path: Path, ms: Long): Boolean {
         if (!controlAllowed) return false
-        val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, ms))
-            .build()
-        return dispatchGesture(gesture, null, null)
+        return try {
+            val gesture = GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0, ms.coerceIn(50, 3000)))
+                .build()
+            dispatchGesture(gesture, null, null)
+        } catch (_: IllegalArgumentException) {
+            false
+        } catch (_: IllegalStateException) {
+            false
+        }
+    }
+
+    // Android requires a stroke with non-zero path length. A moveTo-only path
+    // has zero length and can be rejected, so use a one-pixel segment for taps.
+    private fun pointStroke(x: Float, y: Float, w: Int, h: Int): Path {
+        val endX = if (x + 1f < w) x + 1f else (x - 1f).coerceAtLeast(0f)
+        return Path().apply {
+            moveTo(x, y)
+            lineTo(endX, y)
+        }
     }
 
     fun tap(nx: Float, ny: Float): Boolean {
         val (w, h) = screen()
-        return dispatch(Path().apply { moveTo(nx * w, ny * h) }, 50)
+        val x = (nx.coerceIn(0f, 1f) * (w - 1)).coerceAtLeast(0f)
+        val y = (ny.coerceIn(0f, 1f) * (h - 1)).coerceAtLeast(0f)
+        return dispatch(pointStroke(x, y, w, h), 80)
     }
 
     fun longPress(nx: Float, ny: Float): Boolean {
         val (w, h) = screen()
-        return dispatch(Path().apply { moveTo(nx * w, ny * h) }, 700)
+        val x = (nx.coerceIn(0f, 1f) * (w - 1)).coerceAtLeast(0f)
+        val y = (ny.coerceIn(0f, 1f) * (h - 1)).coerceAtLeast(0f)
+        return dispatch(pointStroke(x, y, w, h), 700)
     }
 
     fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long): Boolean {
