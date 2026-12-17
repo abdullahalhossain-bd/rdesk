@@ -148,15 +148,29 @@ class HostSession extends RtcSession {
         }
       };
       _rateTimer = Timer.periodic(const Duration(seconds: 1), (_) => _msgCount = 0);
-      // Triggers the system screen-capture consent dialog. Declining throws -> session ends.
-      _stream = await navigator.mediaDevices.getDisplayMedia({'video': true, 'audio': false});
+      // Camera and screen capture are mutually exclusive session modes.
+      // getUserMedia triggers Android's runtime camera permission prompt.
+      if (caps.contains('camera')) {
+        _stream = await navigator.mediaDevices.getUserMedia({
+          'audio': false,
+          'video': {
+            'facingMode': 'environment',
+            'width': {'ideal': 1280},
+            'height': {'ideal': 720},
+            'frameRate': {'ideal': 24, 'max': 30},
+          },
+        });
+      } else {
+        // Android system consent is required for screen capture.
+        _stream = await navigator.mediaDevices.getDisplayMedia({'video': true, 'audio': false});
+      }
       for (final t in _stream!.getVideoTracks()) {
         t.onEnded = () => end('capture_stopped');
       }
       if (_controlOn) await Native.setControlEnabled(true);
       _ready.complete();
     } catch (e) {
-      await end('capture_denied');
+      await end(caps.contains('camera') ? 'camera_permission_denied_or_unavailable' : 'capture_denied');
     }
   }
 
