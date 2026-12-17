@@ -83,9 +83,13 @@ class RdAccessibilityService : AccessibilityService() {
 
     fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long): Boolean {
         val (w, h) = screen()
+        val sx = x1.coerceIn(0f, 1f) * (w - 1).coerceAtLeast(1)
+        val sy = y1.coerceIn(0f, 1f) * (h - 1).coerceAtLeast(1)
+        val ex = x2.coerceIn(0f, 1f) * (w - 1).coerceAtLeast(1)
+        val ey = y2.coerceIn(0f, 1f) * (h - 1).coerceAtLeast(1)
         return dispatch(Path().apply {
-            moveTo(x1 * w, y1 * h)
-            lineTo(x2 * w, y2 * h)
+            moveTo(sx, sy)
+            lineTo(ex, ey)
         }, ms)
     }
 
