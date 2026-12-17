@@ -735,9 +735,14 @@ class AppState extends ChangeNotifier {
     _accepted = null;
 
     _addRecent(peer, 'host', caps, reason);
-    if (reason != 'ended_by_user' && reason != 'capture_stopped') {
+    if (reason == 'camera_permission_denied_or_unavailable') {
+      _notices.add('Camera permission was denied or the camera is unavailable. No camera stream was shared.');
+    } else if (reason == 'capture_denied') {
+      _notices.add('Screen capture permission was denied.');
+    } else if (reason != 'ended_by_user' && reason != 'capture_stopped') {
       _notices.add('Remote sharing ended: $reason');
     }
+    notifyListeners();
   }
 
   void _viewerEnded(
@@ -756,6 +761,7 @@ class AppState extends ChangeNotifier {
         'Security check failed: connection refused',
       );
     }
+    notifyListeners();
   }
 
   Future<void> endActive() async {

@@ -263,7 +263,10 @@ class IncomingCard extends StatefulWidget {
 }
 
 class _IncomingCardState extends State<IncomingCard> {
-  late final Set<String> _caps = {...widget.req.caps};
+  late final Set<String> _caps = {
+    for (final cap in widget.req.caps)
+      if (!(widget.req.caps.contains('camera') && (cap == 'view' || cap == 'control'))) cap,
+  };
   late bool _rememberCamera = widget.state.hasCameraConsent(widget.req.fromId, widget.req.fromPub);
   static const _label = {
     'view': 'See my screen',
