@@ -248,7 +248,7 @@ class AppState extends ChangeNotifier {
     );
     final previousHash = audit.isEmpty ? '' : audit.first.hash;
     audit.insert(0, event.sealed(previousHash));
-    if (audit.length > 200) audit.removeRange(200, audit.length);
+    if (audit.length > 200) {\n      audit.removeRange(200, audit.length);\n      final retained = AuditEvent.sealNewestFirst(audit);\n      audit..clear()..addAll(retained);\n    }
     unawaited(_persist());
     if (!_disposed) notifyListeners();
   }
