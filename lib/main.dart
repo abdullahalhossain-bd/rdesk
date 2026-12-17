@@ -1,4 +1,7 @@
-import 'dart:async';\nimport 'dart:ui' as ui;\n\nimport 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
 import 'app_state.dart';
 import 'protocol.dart';
 import 'ui/files.dart';
