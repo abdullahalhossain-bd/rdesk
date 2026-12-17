@@ -275,15 +275,29 @@ class AppState extends ChangeNotifier {
   void _handleConnectionClosed() {
     if (_disposed) return;
 
+    // Detach the old connection immediately. Otherwise a dead WebSocket and
+    // its event subscription can survive while the retry creates a new client.
+    final oldClient = sig;
+    final oldSub = _sub;
     sig = null;
-    status = 'offline';
+    _sub = null;
 
-    if (statusDetail == null) {
-      statusDetail = 'Connection lost. Reconnecting...';
-    }
+    status = 'offline';
+    statusDetail ??= 'Connection lost. Reconnecting...';
 
     _scheduleRetry();
     notifyListeners();
+
+    // Cleanup is deliberately detached from the stream callback so cancelling
+    // an onDone/onError subscription cannot block the reconnect state machine.
+    unawaited(() async {
+      try {
+        await oldSub?.cancel();
+      } catch (_) {}
+      try {
+        await oldClient?.close();
+      } catch (_) {}
+    }());
   }
 
   void _scheduleRetry() {
