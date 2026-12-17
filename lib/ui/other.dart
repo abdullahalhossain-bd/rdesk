@@ -61,7 +61,7 @@ class SecurityPage extends StatelessWidget {
       return ListView(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
         children: [
-          const RDeskPageHeader(title: 'Security & privacy', subtitle: 'Review permissions, trusted devices and local activity.'),
+          const RDeskPageHeader(title: 'Security & privacy', eyebrow: 'DEVICE / TRUST', subtitle: 'Manage permissions, trusted devices and local activity.'),
           RDeskPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const RDeskSectionTitle('Device permissions'),
             ListTile(
@@ -155,7 +155,7 @@ class SettingsPage extends StatelessWidget {
       return ListView(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
         children: [
-          const RDeskPageHeader(title: 'Settings', subtitle: 'Connection preferences and app information.'),
+          const RDeskPageHeader(title: 'Settings', eyebrow: 'PREFERENCES / SYSTEM', subtitle: 'Connection health, service information and privacy defaults.'),
           RDeskPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const RDeskSectionTitle('Signaling connection'),
             RDeskStatusBadge(label: online ? 'CONNECTED' : connecting ? 'CONNECTING' : 'OFFLINE', color: color, icon: online ? Icons.check_circle : connecting ? Icons.sync : Icons.cloud_off_outlined),

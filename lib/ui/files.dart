@@ -26,8 +26,9 @@ class _FilesPageState extends State<FilesPage> {
     padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
     children: [
       RDeskPageHeader(
-        title: 'Received files',
-        subtitle: 'Files saved from remote sessions on this device.',
+        title: 'File library',
+        eyebrow: 'TRANSFER / STORAGE',
+        subtitle: 'Received files saved locally from remote sessions.',
         trailing: IconButton.filledTonal(tooltip: 'Refresh files', onPressed: _refresh, icon: const Icon(Icons.refresh_rounded)),
       ),
       FutureBuilder<List<FileSystemEntity>>(

@@ -3,6 +3,7 @@ import 'app_state.dart';
 import 'protocol.dart';
 import 'ui/files.dart';
 import 'ui/home.dart';
+import 'ui/active_session.dart';
 import 'ui/other.dart';
 
 ThemeData _rdeskTheme(Brightness brightness) {
@@ -92,7 +93,8 @@ class RdeskApp extends StatelessWidget {
         darkTheme: _rdeskTheme(Brightness.dark),
         themeMode: ThemeMode.dark,
         builder: (context, child) => Stack(children: [child!, Overlays(state: state)]),
-        home: Shell(state: state),
+        routes: {'/active': (_) => ActiveSessionPage(state: state)},
+      home: Shell(state: state),
       );
 }
 
@@ -131,6 +133,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final s = widget.state;
     final pages = [
       HomePage(state: s),
+      ActiveSessionPage(state: s),
       const FilesPage(),
       RecentsPage(state: s),
       SecurityPage(state: s),
@@ -139,18 +142,37 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     return ListenableBuilder(
       listenable: s,
       builder: (_, __) => Scaffold(
-        body: SafeArea(child: pages[_i]),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _i,
-          onDestinationSelected: (i) => setState(() => _i = i),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.devices), label: 'Home'),
-            NavigationDestination(icon: Icon(Icons.folder_open), label: 'Files'),
-            NavigationDestination(icon: Icon(Icons.history), label: 'Recent'),
-            NavigationDestination(icon: Icon(Icons.shield_outlined), label: 'Security'),
-            NavigationDestination(icon: Icon(Icons.settings), label: 'Settings'),
-          ],
-        ),
+        body: SafeArea(child: LayoutBuilder(builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 760;
+        final page = AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: KeyedSubtree(key: ValueKey(_i), child: pages[_i]));
+        if (!wide) return page;
+        return Row(children: [
+          NavigationRail(selectedIndex: _i, onDestinationSelected: (i) => setState(() => _i = i), labelType: NavigationRailLabelType.all,
+            leading: const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Icon(Icons.desktop_windows_rounded, color: Color(0xFF55D6A5), size: 28)),
+            destinations: const [
+              NavigationRailDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard_rounded), label: Text('Home')),
+              NavigationRailDestination(icon: Icon(Icons.monitor_heart_outlined), selectedIcon: Icon(Icons.monitor_heart_rounded), label: Text('Session')),
+              NavigationRailDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder_rounded), label: Text('Files')),
+              NavigationRailDestination(icon: Icon(Icons.history_rounded), label: Text('Recent')),
+              NavigationRailDestination(icon: Icon(Icons.shield_outlined), selectedIcon: Icon(Icons.shield_rounded), label: Text('Security')),
+              NavigationRailDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: Text('Settings')),
+            ]),
+          const VerticalDivider(width: 1),
+          Expanded(child: page),
+        ]);
+      })),
+      bottomNavigationBar: MediaQuery.sizeOf(context).width >= 760 ? null : NavigationBar(
+        selectedIndex: _i,
+        onDestinationSelected: (i) => setState(() => _i = i),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Home'),
+          NavigationDestination(icon: Icon(Icons.monitor_heart_outlined), label: 'Session'),
+          NavigationDestination(icon: Icon(Icons.folder_outlined), label: 'Files'),
+          NavigationDestination(icon: Icon(Icons.history_rounded), label: 'Recent'),
+          NavigationDestination(icon: Icon(Icons.shield_outlined), label: 'Security'),
+          NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
+        ],
+      ),
       ),
     );
   }
