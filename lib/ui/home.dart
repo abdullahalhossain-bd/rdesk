@@ -72,12 +72,12 @@ class _HomePageState extends State<HomePage> {
     final host = s.host;
     if (host == null) return const SizedBox.shrink();
     return RDeskPanel(child: ValueListenableBuilder<bool>(
-      valueListenable: host.captureReady,
+      valueListenable: host.cameraReady,
       builder: (_, ready, __) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         RDeskSectionTitle('Camera control', trailing: RDeskStatusBadge(label: ready ? 'CAMERA LIVE' : 'STARTING', color: ready ? const Color(0xFFE17878) : const Color(0xFFE6B65C))),
         Text(ready ? 'Camera stream is active. Android privacy indicators remain visible.' : 'Waiting for Android camera permission and stream startup.', style: const TextStyle(fontSize: 12)),
         const SizedBox(height: 12),
-        SizedBox(width: double.infinity, child: FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: const Color(0xFF9E4148), foregroundColor: Colors.white), onPressed: () => host.end('stopped_by_device_user'), icon: const Icon(Icons.stop_circle_outlined), label: const Text('Stop camera now'))),
+        SizedBox(width: double.infinity, child: FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: const Color(0xFF9E4148), foregroundColor: Colors.white), onPressed: () => host.stopCamera(), icon: const Icon(Icons.stop_circle_outlined), label: const Text('Stop camera now'))),
       ]),
     ));
   }
@@ -87,7 +87,7 @@ class _HomePageState extends State<HomePage> {
     const SizedBox(height: 14),
     const Text('REQUEST ACCESS', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.3, color: Color(0xFF9BAEA7))),
     const SizedBox(height: 8),
-    Wrap(spacing: 7, runSpacing: 7, children: [for (final e in _capsInfo.entries) FilterChip(avatar: Icon(e.value.$2, size: 16), label: Text(e.value.$1), selected: _caps.contains(e.key), onSelected: (v) => setState(() { if (v) { _caps.add(e.key); if (e.key == 'camera') { _caps.remove('view'); _caps.remove('control'); } if (e.key == 'view' || e.key == 'control') _caps.remove('camera'); } else { _caps.remove(e.key); } }))]),
+    Wrap(spacing: 7, runSpacing: 7, children: [for (final e in _capsInfo.entries) FilterChip(avatar: Icon(e.value.$2, size: 16), label: Text(e.value.$1), selected: _caps.contains(e.key), onSelected: (v) => setState(() { if (v) { _caps.add(e.key); } else { _caps.remove(e.key); } }))]),
     const SizedBox(height: 14),
     SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: online ? () { FocusScope.of(context).unfocus(); s.connectTo(_id.text, _caps.isEmpty ? ['view'] : _caps.toList()); } : null, icon: const Icon(Icons.link_rounded), label: const Text('Request secure connection'))),
     const SizedBox(height: 7),
