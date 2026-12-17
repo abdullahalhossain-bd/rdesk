@@ -130,16 +130,7 @@ class PairCard extends StatelessWidget {
         const Text('If the numbers differ, tap "Different" - someone may be intercepting.',
             textAlign: TextAlign.center),
         const SizedBox(height: 12),
-        if (r.caps.contains('camera') && r.trusted)
-        CheckboxListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          value: _rememberCamera,
-          title: const Text('Remember camera permission for this paired device'),
-          subtitle: const Text('Future camera requests still require tapping Accept. You can revoke this anytime in Security.'),
-          onChanged: (v) => setState(() => _rememberCamera = v ?? false),
-        ),
-      Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
           TextButton(onPressed: () => state.answerPair(false), child: const Text('Different')),
           FilledButton(onPressed: () => state.answerPair(true), child: const Text('Same')),
         ]),
@@ -200,6 +191,15 @@ class _IncomingCardState extends State<IncomingCard> {
               _caps.remove(c);
             }
           }),
+        ),
+      if (r.caps.contains('camera') && r.trusted)
+        CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          value: _rememberCamera,
+          title: const Text('Remember camera permission for this paired device'),
+          subtitle: const Text('Future camera requests still require tapping Accept. You can revoke this anytime in Security.'),
+          onChanged: (v) => setState(() => _rememberCamera = v ?? false),
         ),
       Row(mainAxisAlignment: MainAxisAlignment.end, children: [
         TextButton(onPressed: widget.state.rejectIncoming, child: const Text('Reject')),
