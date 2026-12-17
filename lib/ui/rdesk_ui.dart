@@ -24,7 +24,7 @@ class RDeskPageHeader extends StatelessWidget {
                 )),
                 const SizedBox(height: 8),
                 Text(title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800, letterSpacing: -.7,
+                  fontWeight: FontWeight.w800, fontSize: 28, letterSpacing: -1.1,
                 )),
                 const SizedBox(height: 5),
                 Text(subtitle, style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -54,9 +54,14 @@ class RDeskPanel extends StatelessWidget {
       margin: margin,
       padding: padding,
       decoration: BoxDecoration(
-        color: accent ? colors.primaryContainer.withValues(alpha: .48) : colors.surface,
-        borderRadius: BorderRadius.circular(21),
-        border: Border.all(color: accent ? colors.primary.withValues(alpha: .28) : colors.outlineVariant.withValues(alpha: .65)),
+        color: accent ? const Color(0xFF14231F) : const Color(0xFF111B19),
+        borderRadius: BorderRadius.circular(18),
+        border: accent
+            ? const Border(left: BorderSide(color: Color(0xFF55D6A5), width: 2.5))
+            : null,
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: .12), blurRadius: 18, offset: const Offset(0, 7)),
+        ],
       ),
       child: child,
     );
@@ -74,7 +79,7 @@ class RDeskStatusBadge extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
     decoration: BoxDecoration(
       color: color.withValues(alpha: .12),
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: BorderRadius.circular(10),
       border: Border.all(color: color.withValues(alpha: .25)),
     ),
     child: Row(mainAxisSize: MainAxisSize.min, children: [

@@ -53,12 +53,16 @@ class _ViewerScreenState extends State<ViewerScreen> {
           actions: [
             ValueListenableBuilder<String>(
               valueListenable: s.quality,
-              builder: (_, q, __) => Center(child: Container(
-                margin: const EdgeInsets.only(right: 5),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(color: const Color(0xFF55D6A5).withValues(alpha: .12), borderRadius: BorderRadius.circular(99)),
-                child: Text(q, style: const TextStyle(color: Color(0xFF55D6A5), fontSize: 11, fontWeight: FontWeight.w800)),
-              )),
+              builder: (_, q, __) {
+                final active = q.startsWith('Connected') || q.startsWith('Good') || q.startsWith('Fair') || q.startsWith('Poor');
+                final tint = active ? const Color(0xFF55D6A5) : const Color(0xFFE6B65C);
+                return Center(child: Container(
+                  margin: const EdgeInsets.only(right: 5),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(color: tint.withValues(alpha: .12), borderRadius: BorderRadius.circular(10)),
+                  child: Text(q, style: TextStyle(color: tint, fontSize: 11, fontWeight: FontWeight.w800)),
+                ));
+              },
             ),
             if (s.caps.contains('files')) IconButton(tooltip: 'Send file', onPressed: _sendFile, icon: const Icon(Icons.upload_file_rounded)),
             if (s.canControl) IconButton(tooltip: 'Type text remotely', onPressed: _typeText, icon: const Icon(Icons.keyboard_alt_outlined)),
