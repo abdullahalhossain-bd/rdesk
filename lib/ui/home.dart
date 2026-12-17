@@ -27,6 +27,7 @@ class _HomePageState extends State<HomePage> {
     'view': 'View',
     'control': 'Control',
     'files': 'Files',
+    'camera': 'Camera',
   };
 
   @override
@@ -253,6 +254,8 @@ class _HomePageState extends State<HomePage> {
                               setState(() {
                                 if (selected) {
                                   _caps.add(entry.key);
+                                  if (entry.key == 'camera') _caps.remove('view');
+                                  if (entry.key == 'view') _caps.remove('camera');
                                 } else {
                                   _caps.remove(entry.key);
                                 }
