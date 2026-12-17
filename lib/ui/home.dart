@@ -68,12 +68,19 @@ class _HomePageState extends State<HomePage> {
     const SizedBox(height: 12),
     FilledButton.tonalIcon(onPressed: () => s.navKey.currentState?.pushNamed('/active'), icon: const Icon(Icons.open_in_full), label: const Text('Open session dashboard')),
   ]));
-  Widget _cameraCard(AppState s) => RDeskPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    const RDeskSectionTitle('Camera control', trailing: RDeskStatusBadge(label: 'CAMERA LIVE', color: Color(0xFFE17878))),
-    const Text('Camera stream active. Android privacy indicators remain visible.', style: TextStyle(fontSize: 12)),
-    const SizedBox(height: 12),
-    SizedBox(width: double.infinity, child: FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: const Color(0xFF9E4148), foregroundColor: Colors.white), onPressed: () => s.host?.end('stopped_by_device_user'), icon: const Icon(Icons.stop_circle_outlined), label: const Text('Stop camera now'))),
-  ]));
+  Widget _cameraCard(AppState s) {
+    final host = s.host;
+    if (host == null) return const SizedBox.shrink();
+    return RDeskPanel(child: ValueListenableBuilder<bool>(
+      valueListenable: host.captureReady,
+      builder: (_, ready, __) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        RDeskSectionTitle('Camera control', trailing: RDeskStatusBadge(label: ready ? 'CAMERA LIVE' : 'STARTING', color: ready ? const Color(0xFFE17878) : const Color(0xFFE6B65C))),
+        Text(ready ? 'Camera stream is active. Android privacy indicators remain visible.' : 'Waiting for Android camera permission and stream startup.', style: const TextStyle(fontSize: 12)),
+        const SizedBox(height: 12),
+        SizedBox(width: double.infinity, child: FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: const Color(0xFF9E4148), foregroundColor: Colors.white), onPressed: () => host.end('stopped_by_device_user'), icon: const Icon(Icons.stop_circle_outlined), label: const Text('Stop camera now'))),
+      ]),
+    ));
+  }
   Widget _connectCard(AppState s, bool online) => RDeskPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     const RDeskSectionTitle('Connect to a device', trailing: Icon(Icons.arrow_outward_rounded, size: 18)),
     TextField(controller: _id, keyboardType: TextInputType.number, maxLength: 9, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(9)], decoration: const InputDecoration(labelText: '9-digit device ID', hintText: '000 000 000', prefixIcon: Icon(Icons.devices_outlined), counterText: '')),

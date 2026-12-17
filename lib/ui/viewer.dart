@@ -76,10 +76,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Row(
         children: [
-          IconButton(
-            tooltip: 'End session',
-            onPressed: () => s.end('ended_by_user'),
-            icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 10),
+            child: Icon(Icons.devices_other_rounded, color: _muted, size: 21),
           ),
           const SizedBox(width: 4),
           Expanded(
@@ -340,7 +339,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                     ),
                   ),
                   FilledButton.tonalIcon(
-                    onPressed: widget.session.switchRemoteCamera,
+                    onPressed: widget.session.canSwitchCamera ? widget.session.switchRemoteCamera : null,
                     icon: const Icon(Icons.cameraswitch_outlined, size: 17),
                     label: const Text('Flip'),
                     style: FilledButton.styleFrom(

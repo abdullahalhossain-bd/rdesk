@@ -135,6 +135,7 @@ class HostSession extends RtcSession {
   HostSession(super.sig, super.identity, super.sessionId, super.peerPub, super.caps, super.onEnded);
 
   MediaStream? _stream;
+  final captureReady = ValueNotifier<bool>(false);
   final _ready = Completer<void>();
   int _msgCount = 0;
   Timer? _rateTimer;
@@ -177,6 +178,7 @@ class HostSession extends RtcSession {
         t.onEnded = () => end('capture_stopped');
       }
       if (_controlOn) await Native.setControlEnabled(true);
+      captureReady.value = true;
       _ready.complete();
     } catch (e, st) {
       debugPrint('RDesk capture startup failed: $e\n$st');
@@ -247,6 +249,7 @@ class HostSession extends RtcSession {
     // Release any pending SDP handler waiting for screen/camera capture.
     if (!_ready.isCompleted) _ready.complete();
     _rateTimer?.cancel();
+    captureReady.value = false;
     await Native.setControlEnabled(false);
     await Native.stopProjectionService();
     for (final t in _stream?.getTracks() ?? <MediaStreamTrack>[]) {
@@ -319,6 +322,8 @@ class ViewerSession extends RtcSession {
   }
 
   bool get canControl => caps.contains('control');
+  bool get canSwitchCamera =>
+      caps.contains('camera') && ctl?.state == RTCDataChannelState.RTCDataChannelOpen;
 
   void sendInput(Json msg) {
     if (!canControl || ctl?.state != RTCDataChannelState.RTCDataChannelOpen) return;
