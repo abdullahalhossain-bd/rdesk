@@ -154,17 +154,20 @@ class AppState extends ChangeNotifier {
     );
 
     final savedAudit = jsonDecode(await _store.read(key: 'audit') ?? '[]') as List;
-    final loadedAudit = <AuditEvent>[];
-    for (var i = 0; i < savedAudit.length; i++) {
-      final item = savedAudit[i];
-      if (item is Map<String, dynamic>) {
-        loadedAudit.add(AuditEvent.fromJson(item));
-      } else if (item is String) {
-        loadedAudit.add(AuditEvent.legacy(item, i));
+    if (savedAudit.isNotEmpty && savedAudit.every((item) => item is Map<String, dynamic>)) {
+      // Preserve stored hashes so tampering is detectable after app restart.
+      audit.addAll(savedAudit.take(200).map((item) =>
+          AuditEvent.fromJson(item as Map<String, dynamic>)));
+    } else {
+      // One-time migration from the previous String-only log format.
+      final legacy = <AuditEvent>[];
+      for (var i = 0; i < savedAudit.length; i++) {
+        final item = savedAudit[i];
+        if (item is String) legacy.add(AuditEvent.legacy(item, i));
       }
+      audit.addAll(AuditEvent.sealNewestFirst(legacy.take(200).toList()));
+      if (legacy.isNotEmpty) unawaited(_persist());
     }
-    // Keep the newest 200 entries. Re-seal migrated/trimmed records as one local chain.
-    audit.addAll(AuditEvent.sealNewestFirst(loadedAudit.take(200).toList()));
 
     await refreshAccessibility();
 
@@ -242,15 +245,10 @@ class AppState extends ChangeNotifier {
       outcome: outcome,
       detail: message,
       deviceId: idMatch?.group(0),
-      sessionId: null,
     );
-    audit
-      ..insert(0, event)
-      ..removeRange(200, audit.length > 200 ? audit.length : 200);
-    final sealed = AuditEvent.sealNewestFirst(audit);
-    audit
-      ..clear()
-      ..addAll(sealed);
+    final previousHash = audit.isEmpty ? '' : audit.first.hash;
+    audit.insert(0, event.sealed(previousHash));
+    if (audit.length > 200) audit.removeRange(200, audit.length);
     unawaited(_persist());
     if (!_disposed) notifyListeners();
   }
