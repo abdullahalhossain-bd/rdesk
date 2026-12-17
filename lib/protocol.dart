@@ -5,7 +5,7 @@ import 'package:cryptography/cryptography.dart';
 
 typedef Json = Map<String, dynamic>;
 
-const capNames = ['view', 'control', 'files', 'clipboard'];
+const capNames = ['view', 'control', 'files', 'clipboard', 'camera'];
 
 String b64u(List<int> b) => base64Url.encode(b).replaceAll('=', '');
 List<int> unb64u(String s) => base64Url.decode(base64Url.normalize(s));
