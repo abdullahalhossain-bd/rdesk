@@ -56,7 +56,6 @@ class RDeskPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Container(
       margin: margin,
       padding: padding,
