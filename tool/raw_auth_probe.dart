@@ -82,9 +82,8 @@ Future<void> main() async {
             });
             print('HELLO_SEND_START bytes=${utf8.encode(hello).length}');
             socket!.add(hello);
-            await socket!.flush();
             helloSent = true;
-            print('HELLO_SENT_AND_FLUSHED');
+            print('HELLO_SENT');
           } else if (msg['t'] == 'ready') {
             print('AUTH_READY deviceId=${msg['deviceId']} expected=${identity.deviceId}');
             if (!done.isCompleted) done.complete();
