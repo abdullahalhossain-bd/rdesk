@@ -666,6 +666,9 @@ class AppState extends ChangeNotifier {
     _accepted = null;
 
     _addRecent(peer, 'host', caps, reason);
+    if (reason != 'ended_by_user' && reason != 'capture_stopped') {
+      _notices.add('Remote sharing ended: $reason');
+    }
   }
 
   void _viewerEnded(

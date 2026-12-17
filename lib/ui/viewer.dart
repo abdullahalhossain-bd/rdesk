@@ -86,6 +86,22 @@ class _ViewerScreenState extends State<ViewerScreen> {
                   valueListenable: s.renderer,
                   builder: (_, __, ___) => RTCVideoView(s.renderer, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitContain),
                 )),
+                Positioned.fill(child: ValueListenableBuilder<bool>(
+                  valueListenable: s.connected,
+                  builder: (_, connected, __) => connected
+                      ? const SizedBox.shrink()
+                      : IgnorePointer(child: Container(
+                          color: const Color(0xFF080E0D),
+                          alignment: Alignment.center,
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            const SizedBox(width: 30, height: 30, child: CircularProgressIndicator(strokeWidth: 2.4, color: Color(0xFF55D6A5))),
+                            const SizedBox(height: 16),
+                            const Text('Waiting for remote screen', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 7),
+                            Text('Negotiating a secure media connection', style: TextStyle(color: Colors.white.withValues(alpha: .58), fontSize: 11)),
+                          ]),
+                        )),
+                )),
                 Positioned(left: 14, bottom: 14, child: IgnorePointer(child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                   decoration: BoxDecoration(color: Colors.black.withValues(alpha: .55), borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white.withValues(alpha: .12))),

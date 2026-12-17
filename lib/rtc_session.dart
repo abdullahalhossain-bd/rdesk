@@ -177,8 +177,8 @@ class HostSession extends RtcSession {
       }
       if (_controlOn) await Native.setControlEnabled(true);
       _ready.complete();
-    } catch (e) {
-      debugPrint('RDesk capture startup failed: $e');
+    } catch (e, st) {
+      debugPrint('RDesk capture startup failed: $e\n$st');
       await end(caps.contains('camera') ? 'camera_permission_denied_or_unavailable' : 'capture_denied');
     }
   }
@@ -186,7 +186,9 @@ class HostSession extends RtcSession {
   @override
   Future<void> onSdp(String kind, Json m) async {
     if (kind != 'offer') return;
-    await _ready.future;
+    // Never leave the viewer waiting forever if Android capture fails or the host closes during permission flow.
+    await _ready.future.timeout(const Duration(seconds: 40));
+    if (ended) return;
     if (!await verifySignedSdp(peerPub, sessionId, 'offer', m)) {
       await end('bad_signature');
       return;
@@ -226,6 +228,8 @@ class HostSession extends RtcSession {
 
   @override
   Future<void> onClose() async {
+    // Release any pending SDP handler waiting for screen/camera capture.
+    if (!_ready.isCompleted) _ready.complete();
     _rateTimer?.cancel();
     await Native.setControlEnabled(false);
     await Native.stopProjectionService();
@@ -241,13 +245,29 @@ class ViewerSession extends RtcSession {
   ViewerSession(super.sig, super.identity, super.sessionId, super.peerPub, super.caps, super.onEnded);
 
   final renderer = RTCVideoRenderer();
+  MediaStream? _remoteStream;
+  Timer? _connectTimeout;
 
   Future<void> start(Json? turn) async {
     try {
       await renderer.initialize();
       await makePc(turn);
-      pc!.onTrack = (e) {
-        if (e.track.kind == 'video') renderer.srcObject = e.streams.isNotEmpty ? e.streams.first : null;
+      connected.addListener(() {
+        if (connected.value) _connectTimeout?.cancel();
+      });
+      _connectTimeout = Timer(const Duration(seconds: 40), () {
+        if (!connected.value && !ended) end('connection_timeout');
+      });
+      pc!.onTrack = (e) async {
+        if (e.track.kind != 'video' || ended) return;
+        if (e.streams.isNotEmpty) {
+          renderer.srcObject = e.streams.first;
+        } else {
+          // Unified Plan permits streamless tracks; attach one to a local stream for rendering.
+          _remoteStream ??= await createLocalMediaStream('rdesk-remote');
+          await _remoteStream!.addTrack(e.track);
+          renderer.srcObject = _remoteStream;
+        }
       };
       ctl = await pc!.createDataChannel('ctl', RTCDataChannelInit()..ordered = true);
       final f = await pc!.createDataChannel('file', RTCDataChannelInit()..ordered = true);
@@ -282,7 +302,10 @@ class ViewerSession extends RtcSession {
 
   @override
   Future<void> onClose() async {
+    _connectTimeout?.cancel();
     renderer.srcObject = null;
+    await _remoteStream?.dispose();
+    _remoteStream = null;
     await renderer.dispose();
   }
 }
