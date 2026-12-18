@@ -105,6 +105,7 @@ class AppState extends ChangeNotifier {
   int _connectionGeneration = 0;
   bool _connecting = false;
   bool _disposed = false;
+  Future<void> _persistQueue = Future<void>.value();
 
   IncomingRequest? _accepted;
   StreamSubscription<Json>? _sub;
@@ -200,27 +201,28 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _persist() async {
-    await _store.write(
-      key: 'paired',
-      value: jsonEncode(paired.map((p) => p.toJson()).toList()),
+  Future<void> _persist() {
+    // Capture a consistent snapshot now, then serialize writes. This prevents
+    // overlapping persistence calls from completing out of order and restoring
+    // stale device/history state.
+    final pairedJson = jsonEncode(paired.map((p) => p.toJson()).toList());
+    final consentJson = jsonEncode(cameraConsents.toList());
+    final recentsJson = jsonEncode(
+      recents.take(50).map((r) => r.toJson()).toList(),
     );
-    await _store.write(
-      key: 'camera_consents',
-      value: jsonEncode(cameraConsents.toList()),
-    );
-
-    await _store.write(
-      key: 'recents',
-      value: jsonEncode(
-        recents.take(50).map((r) => r.toJson()).toList(),
-      ),
+    final auditJson = jsonEncode(
+      audit.take(200).map((event) => event.toJson()).toList(),
     );
 
-    await _store.write(
-      key: 'audit',
-      value: jsonEncode(audit.take(200).map((event) => event.toJson()).toList()),
-    );
+    _persistQueue = _persistQueue
+        .catchError((_) {})
+        .then((_) async {
+          await _store.write(key: 'paired', value: pairedJson);
+          await _store.write(key: 'camera_consents', value: consentJson);
+          await _store.write(key: 'recents', value: recentsJson);
+          await _store.write(key: 'audit', value: auditJson);
+        });
+    return _persistQueue;
   }
 
   void _log(String message, {String? deviceId, String? sessionId}) {
@@ -463,7 +465,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void removePaired(Peer p) {
+  Future<void> removePaired(Peer p) async {
     paired.removeWhere((x) => x.id == p.id);
     cameraConsents.remove(_peerConsentKey(p.id, p.pub));
 
@@ -474,6 +476,7 @@ class AppState extends ChangeNotifier {
 
     _log('Removed paired device ${p.id}');
     notifyListeners();
+    await _persist();
   }
 
   // ---------- sessions ----------
@@ -555,7 +558,12 @@ class AppState extends ChangeNotifier {
       ),
     );
 
+    if (recents.length > 50) {
+      recents.removeRange(50, recents.length);
+    }
+
     _log('Session ($role) with $id ended: $reason');
+    unawaited(_persist());
     notifyListeners();
   }
 
@@ -591,6 +599,7 @@ class AppState extends ChangeNotifier {
           pairPrompt = null;
 
           _log('Paired with $id');
+          unawaited(_persist());
           _notices.add('Paired with ${formatId(id)}');
         }
 
@@ -607,6 +616,8 @@ class AppState extends ChangeNotifier {
 
       case 'pair.removed':
         paired.removeWhere((p) => p.id == message['peer']);
+        cameraConsents.removeWhere((key) => key.startsWith('${message['peer']}:'));
+        unawaited(_persist());
 
       case 'session.incoming':
         final from = message['from'] as Json;
