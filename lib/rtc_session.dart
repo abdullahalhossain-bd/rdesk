@@ -311,8 +311,17 @@ class HostSession extends RtcSession {
     captureReady.value = false;
     screenReady.value = false;
     cameraReady.value = false;
-    await Native.setControlEnabled(false);
-    await Native.stopProjectionService();
+    try {
+      await Native.setControlEnabled(false);
+    } catch (_) {
+      // Continue stopping projection and disposing media even if accessibility
+      // control has already become unavailable.
+    }
+    try {
+      await Native.stopProjectionService();
+    } catch (_) {
+      // The Android service may already have stopped with the app/activity.
+    }
     for (final stream in [_screenStream, _cameraStream, _screenCapture, _cameraCapture]) {
       for (final track in stream?.getTracks() ?? <MediaStreamTrack>[]) {
         try { await track.stop(); } catch (_) {}
