@@ -193,10 +193,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> revokeCameraConsent(Peer peer) async {
     cameraConsents.remove(_peerConsentKey(peer.id, peer.pub));
-    await _store.write(
-      key: 'camera_consents',
-      value: jsonEncode(cameraConsents.toList()),
-    );
+    await _persist();
     _log('Revoked remembered camera permission for ${peer.id}');
     notifyListeners();
   }
@@ -511,10 +508,7 @@ class AppState extends ChangeNotifier {
 
     if (approvedCaps.contains('camera') && rememberCamera && request.trusted) {
       cameraConsents.add(_peerConsentKey(request.fromId, request.fromPub));
-      unawaited(_store.write(
-        key: 'camera_consents',
-        value: jsonEncode(cameraConsents.toList()),
-      ));
+      unawaited(_persist());
       _log('Remembered camera permission for paired device ${request.fromId}');
     }
 
