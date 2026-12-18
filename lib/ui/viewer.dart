@@ -1001,3 +1001,27 @@ class _TypeTextDialogState extends State<_TypeTextDialog> {
             fillColor: _Ui.background,
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: _Ui.stroke),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: _Ui.accent, width: 1.4),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel', style: TextStyle(color: _Ui.muted)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, _controller.text),
+            style: FilledButton.styleFrom(
+              backgroundColor: _Ui.accent,
+              foregroundColor: _Ui.background,
+            ),
+            child: const Text('Send'),
+          ),
+        ],
+      );
+}
