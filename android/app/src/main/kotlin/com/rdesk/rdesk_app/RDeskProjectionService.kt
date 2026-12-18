@@ -56,6 +56,7 @@ class RDeskProjectionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (pendingStart == null) { stopSelf(startId); return START_NOT_STICKY }
         val notification: Notification =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Notification.Builder(this, CHANNEL_ID)

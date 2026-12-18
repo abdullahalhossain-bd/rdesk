@@ -1,29 +1,50 @@
-# rdesk_app (Flutter, Android first)
+# RDesk
 
-Original remote-desktop client for the `rdesk-signaling` server.
+RDesk is an Android-first remote-support client. This repository contains the
+Flutter/Android app only. The Cloudflare signaling Worker is maintained in a
+separate project and must not be copied into this repository.
 
-## Build
-    ./setup.sh        # flutter create + copy native files + pub get + flutter test + build apk --debug
-Then open the app -> Settings -> enter `wss://<your signaling server>`.
-Needs a TURN server (coturn) for networks without direct connectivity; the server hands out credentials.
+## Build (Windows PowerShell)
 
-## What is implemented (source written, NOT yet compiled or run)
-- Device identity (Ed25519, stored in secure storage), 9-digit ID, signaling client, auto-reconnect
-- Pairing with 6-digit SAS check, paired-device pinning
-- Host approval screen (accept/reject, can narrow permissions), per-session capabilities
-- WebRTC screen share (host) + viewer with letterbox-aware touch mapping, quality indicator (RTT)
-- Remote input via Android AccessibilityService: tap, long-press, swipe, back/home/recents, text append
-  (native side ignores everything unless an approved 'control' session is active)
-- File transfer over a data channel (chunked, backpressure, SHA-256 verified, 200 MB cap)
-- Signed-SDP verification before setRemoteDescription (peer authentication independent of the server)
-- Screens: Home, Connect (on Home), Incoming (overlay), Viewer, Files, Recent, Security, Settings
+```powershell
+& "D:\flutter\bin\flutter.bat" pub get
+& "D:\flutter\bin\dart.bat" format --output=none --set-exit-if-changed lib test
+& "D:\flutter\bin\flutter.bat" analyze --no-fatal-infos
+& "D:\flutter\bin\flutter.bat" test
+& "D:\flutter\bin\flutter.bat" build apk --release
+```
 
-## Known gaps / risks
-- Nothing here has been compiled. Expect fixes: plugin API drift (flutter_webrtc, cryptography), version pins.
-- Android 14+: flutter_webrtc must run a mediaProjection foreground service while capturing. If getDisplayMedia
-  fails on a real phone, a small custom foreground service is needed (not written).
-- Android limits (cannot be bypassed): consent each session, no unattended access, secure windows are black,
-  arbitrary key injection impossible (text only into focused fields), background clipboard sync blocked.
-- Clipboard sync: not implemented.  Windows host/viewer: not implemented.  Android viewer->Windows: needs the Windows host.
-- Hardware encoder / codec preference and adaptive resolution are left to WebRTC defaults; no measurements yet.
-- UI has no custom branding/icons yet.
+APK: `build\app\outputs\flutter-apk\app-release.apk`.
+
+Do not run `flutter create` over this project or copy the obsolete
+`native/android` reference tree over `android/`. The active Kotlin host
+implementation is maintained in `android/`.
+
+## Architecture
+
+- Ed25519 device identity and signed signaling authentication.
+- Pairing with a six-digit Short Authentication String (SAS).
+- Host-approved, per-session capabilities.
+- WebRTC screen sharing, optional camera stream, and Android Accessibility
+  based remote input.
+- SHA-256 verified file transfer over an encrypted WebRTC data channel.
+- Hash-chained security audit events.
+
+The Cloudflare Worker relays signaling only, not audio/video. A TURN service
+is required for reliable connectivity across restrictive NATs and networks.
+Without TURN, direct ICE connectivity may work on some networks but is not
+guaranteed.
+
+## Platform limitations
+
+- Android shows system consent and privacy indicators for protected capture.
+- Remote control requires the user to enable RDesk Accessibility.
+- Clipboard synchronization and Windows host/viewer support are not implemented.
+- Camera-only/background operation needs validation against Android camera
+  foreground-service requirements on supported OS versions.
+
+## Verification
+
+Source review is not a substitute for a release build or real-device tests.
+Validate the commands above, then test camera, accessibility control, file
+transfer, and cross-network TURN connectivity on supported Android devices.

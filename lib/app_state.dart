@@ -108,6 +108,9 @@ class AppState extends ChangeNotifier {
   Future<void> _persistQueue = Future<void>.value();
 
   IncomingRequest? _accepted;
+  List<String>? _acceptedCaps;
+  String? _outgoingTarget;
+  List<String> _outgoingCaps = const [];
   StreamSubscription<Json>? _sub;
 
   final _notices = StreamController<String>.broadcast();
@@ -236,7 +239,10 @@ class AppState extends ChangeNotifier {
             lower.contains('rejected') || lower.contains('revoked') ||
             lower.contains('crash') || lower.contains('exception') ||
             lower.contains('error') || lower.contains('timeout') ||
-            lower.contains('denied') || lower.contains('unauthorized') ? 'warning'
+            lower.contains('denied') || lower.contains('unauthorized') ||
+            lower.contains('bad_signature') || lower.contains('connection_lost') ||
+            lower.contains('signaling_lost') || lower.contains('invalid') ||
+            lower.contains('malformed') || lower.contains('unavailable') ? 'warning'
         : lower.contains('removed') || lower.contains('ended') ? 'notice'
         : 'success';
     final idMatch = RegExp(r'\b[0-9]{9}\b').firstMatch(message);
@@ -380,6 +386,9 @@ class AppState extends ChangeNotifier {
     final oldHost = host;
     final oldViewer = viewer;
     _accepted = null;
+    _acceptedCaps = null;
+    _outgoingTarget = null;
+    _outgoingCaps = const [];
     incoming = null;
     pairPrompt = null;
     pairCode = null;
@@ -428,6 +437,9 @@ class AppState extends ChangeNotifier {
     final oldHost = host;
     final oldViewer = viewer;
     _accepted = null;
+    _acceptedCaps = null;
+    _outgoingTarget = null;
+    _outgoingCaps = const [];
     incoming = null;
 
     await oldHost?.end('disconnected_by_user', notifyPeer: false);
@@ -507,12 +519,32 @@ class AppState extends ChangeNotifier {
       return;
     }
 
-    if (target.length != 9) {
+    if (!RegExp(r'^\d{9}$').hasMatch(target)) {
       _notices.add('Enter a 9-digit device ID');
       return;
     }
-
-    sig!.requestSession(target, caps);
+    if (!isValidCapabilities(caps)) {
+      _notices.add('Select valid permissions (screen or camera is required)');
+      return;
+    }
+    if (_outgoingTarget != null || host != null || viewer != null) {
+      _notices.add('A connection request or session is already active');
+      return;
+    }
+    if (!paired.any((peer) => peer.id == target)) {
+      _notices.add('Pair with this device before starting a session');
+      return;
+    }
+    _outgoingTarget = target;
+    _outgoingCaps = List.unmodifiable(caps.toSet());
+    try {
+      sig!.requestSession(target, _outgoingCaps);
+    } catch (error) {
+      _outgoingTarget = null;
+      _outgoingCaps = const [];
+      _notices.add('Could not send connection request: $error');
+      return;
+    }
 
     _notices.add(
       'Waiting for the other device to approve...',
@@ -525,7 +557,13 @@ class AppState extends ChangeNotifier {
 
     // Camera and screen/control are independent approved capabilities. The owner
     // still explicitly accepts each incoming session before any capture starts.
-    final approvedCaps = {...caps};
+    final approvedCaps = caps.toSet();
+    if (approvedCaps.isEmpty ||
+        approvedCaps.any((cap) => !request.caps.contains(cap)) ||
+        !isValidCapabilities(approvedCaps.toList())) {
+      _notices.add('Invalid permission selection');
+      return;
+    }
 
     if (approvedCaps.contains('camera') && rememberCamera && request.trusted) {
       cameraConsents.add(_peerConsentKey(request.fromId, request.fromPub));
@@ -534,9 +572,10 @@ class AppState extends ChangeNotifier {
     }
 
     _accepted = request;
+    _acceptedCaps = List.unmodifiable(approvedCaps);
     incoming = null;
 
-    sig?.accept(request.sessionId, approvedCaps.toList());
+    sig?.accept(request.sessionId, _acceptedCaps!);
 
     _log(
       'Accepted ${request.fromId} with ${approvedCaps.join(',')}',
@@ -595,19 +634,20 @@ class AppState extends ChangeNotifier {
         pairCode = message['code'] as String;
 
       case 'pair.done':
-        final peer = message['peer'] as Json;
-
-        pairPrompt = PairPrompt(
-          peer['deviceId'] as String,
-          peer['pub'] as String,
-          sas(identity.pub, peer['pub'] as String),
-        );
+        final peer = message['peer'];
+        if (peer is! Json || !isValidDeviceIdentity(peer['deviceId'], peer['pub'])) {
+          _log('Pairing failed: invalid peer identity from signaling server');
+          break;
+        }
+        final peerId = peer['deviceId'] as String;
+        final peerPub = peer['pub'] as String;
+        pairPrompt = PairPrompt(peerId, peerPub, sas(identity.pub, peerPub));
 
       case 'pair.confirmed':
         final id = message['peer'] as String;
         final prompt = pairPrompt;
 
-        if (prompt != null && prompt.peerId == id) {
+        if (prompt != null && prompt.peerId == id && isValidDeviceIdentity(id, prompt.peerPub)) {
           paired.removeWhere((p) => p.id == id);
           paired.add(Peer(id, prompt.peerPub));
 
@@ -635,21 +675,25 @@ class AppState extends ChangeNotifier {
         unawaited(_persist());
 
       case 'session.incoming':
-        final from = message['from'] as Json;
+        final from = message['from'];
+        final sessionId = message['sessionId'];
+        final caps = message['caps'];
+        if (from is! Json || sessionId is! String ||
+            !isValidDeviceIdentity(from['deviceId'], from['pub']) ||
+            !isValidCapabilities(caps)) {
+          _log('Rejected incoming request: invalid peer identity or capabilities');
+          break;
+        }
         final id = from['deviceId'] as String;
         final pub = from['pub'] as String;
-
-        incoming = IncomingRequest(
-          message['sessionId'] as String,
-          id,
-          pub,
-          List<String>.from(message['caps'] as List),
-          paired.any(
-            (p) => p.id == id && p.pub == pub,
-          ),
-        );
-
-        _log('Incoming request from $id', deviceId: id, sessionId: message['sessionId'] as String?);
+        if (host != null || viewer != null || incoming != null) {
+          sig?.reject(sessionId);
+          _log('Rejected incoming request while device is busy', deviceId: id, sessionId: sessionId);
+          break;
+        }
+        incoming = IncomingRequest(sessionId, id, pub, List<String>.from(caps as List),
+          paired.any((p) => p.id == id && p.pub == pub));
+        _log('Incoming request from $id', deviceId: id, sessionId: sessionId);
 
       case 'session.ended':
         if (incoming?.sessionId == message['sessionId']) {
@@ -659,14 +703,22 @@ class AppState extends ChangeNotifier {
 
       case 'session.started':
         final request = _accepted;
-
-        if (request != null &&
-            request.sessionId == message['sessionId'] &&
+        final grantedRaw = message['caps'];
+        final approved = _acceptedCaps ?? const <String>[];
+        if (request != null && request.sessionId == message['sessionId'] &&
             sig != null && sig!.connected && host == null && viewer == null) {
+          if (!isValidCapabilities(grantedRaw) ||
+              (grantedRaw as List).any((cap) => !approved.contains(cap))) {
+            _accepted = null;
+            _acceptedCaps = null;
+            sig?.endSession(request.sessionId);
+            _log('Rejected session start: server granted unapproved capabilities',
+                deviceId: request.fromId, sessionId: request.sessionId);
+            break;
+          }
           _accepted = null;
-          final granted = List<String>.from(
-            message['caps'] as List,
-          );
+          _acceptedCaps = null;
+          final granted = List<String>.from(grantedRaw as List);
 
           final session = HostSession(
             sig!,
@@ -687,23 +739,40 @@ class AppState extends ChangeNotifier {
         }
 
       case 'session.accepted':
-        if (sig == null || !sig!.connected || host != null || viewer != null) {
-          return;
+        if (sig == null || !sig!.connected || host != null || viewer != null) return;
+        final hostData = message['host'];
+        final capsRaw = message['caps'];
+        final sessionId = message['sessionId'];
+        if (hostData is! Json || sessionId is! String ||
+            !isValidDeviceIdentity(hostData['deviceId'], hostData['pub']) ||
+            !isValidCapabilities(capsRaw)) {
+          _outgoingTarget = null;
+          _outgoingCaps = const [];
+          _log('Rejected session acceptance: invalid host identity or capabilities');
+          break;
         }
-        final hostData = message['host'] as Json;
-        final caps = List<String>.from(
-          message['caps'] as List,
-        );
-
         final id = hostData['deviceId'] as String;
+        final peerPub = hostData['pub'] as String;
+        if (_outgoingTarget == null || id != _outgoingTarget ||
+            !paired.any((peer) => peer.id == id && peer.pub == peerPub) ||
+            (capsRaw as List).any((cap) => !_outgoingCaps.contains(cap))) {
+          _outgoingTarget = null;
+          _outgoingCaps = const [];
+          _log('Rejected unsolicited or unpinned session acceptance from $id',
+              deviceId: id, sessionId: sessionId);
+          break;
+        }
+        final caps = List<String>.from(capsRaw);
+        _outgoingTarget = null;
+        _outgoingCaps = const [];
 
         final session = ViewerSession(
           sig!,
           identity,
-          message['sessionId'] as String,
-          hostData['pub'] as String,
+          sessionId,
+          peerPub,
           caps,
-          (reason) => _viewerEnded(id, caps, reason, message['sessionId'] as String),
+          (reason) => _viewerEnded(id, caps, reason, sessionId),
         );
 
         viewer = session;
@@ -723,12 +792,16 @@ class AppState extends ChangeNotifier {
         );
 
       case 'session.rejected':
+        _outgoingTarget = null;
+        _outgoingCaps = const [];
         _log('Outgoing session request rejected');
         _notices.add(
           'The other device declined the connection',
         );
 
       case 'error':
+        _outgoingTarget = null;
+        _outgoingCaps = const [];
         _notices.add(
           _errorText(message['code'] as String?),
         );
@@ -762,6 +835,7 @@ class AppState extends ChangeNotifier {
     if (host?.sessionId != sessionId) return;
     host = null;
     _accepted = null;
+    _acceptedCaps = null;
 
     _addRecent(peer, 'host', caps, reason);
     if (reason == 'camera_permission_denied_or_unavailable') {
@@ -818,6 +892,9 @@ class AppState extends ChangeNotifier {
     host = null;
     viewer = null;
     _accepted = null;
+    _acceptedCaps = null;
+    _outgoingTarget = null;
+    _outgoingCaps = const [];
     incoming = null;
 
     if (oldHost != null) {

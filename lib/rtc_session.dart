@@ -178,10 +178,25 @@ class HostSession extends RtcSession {
       // Independent captures: camera failure does not interrupt screen control.
       if (caps.contains('view')) {
         final granted = await Helper.requestCapturePermission();
+        if (ended) return;
         if (!granted) throw StateError('Screen capture permission was denied');
         await Native.startProjectionService();
-        _screenCapture = await navigator.mediaDevices.getDisplayMedia({'video': true, 'audio': false});
+        if (ended) return;
+        final capture = await navigator.mediaDevices.getDisplayMedia({'video': true, 'audio': false});
+        if (ended) {
+          for (final track in capture.getTracks()) { try { await track.stop(); } catch (_) {} }
+          await capture.dispose();
+          return;
+        }
+        _screenCapture = capture;
         _screenStream = await createLocalMediaStream('rdesk-screen');
+        if (ended) {
+          await _screenStream?.dispose();
+          _screenStream = null;
+          await _screenCapture?.dispose();
+          _screenCapture = null;
+          return;
+        }
         for (final track in _screenCapture!.getVideoTracks()) {
           await _screenStream!.addTrack(track);
           track.onEnded = () => end('capture_stopped');
@@ -190,7 +205,7 @@ class HostSession extends RtcSession {
       }
       if (caps.contains('camera')) {
         try {
-          _cameraCapture = await navigator.mediaDevices.getUserMedia({
+          final cameraCapture = await navigator.mediaDevices.getUserMedia({
             'audio': false,
             'video': {
               'facingMode': 'environment',
@@ -199,7 +214,20 @@ class HostSession extends RtcSession {
               'frameRate': {'ideal': 24, 'max': 30},
             },
           });
+          if (ended) {
+            for (final track in cameraCapture.getTracks()) { try { await track.stop(); } catch (_) {} }
+            await cameraCapture.dispose();
+            return;
+          }
+          _cameraCapture = cameraCapture;
           _cameraStream = await createLocalMediaStream('rdesk-camera');
+          if (ended) {
+            await _cameraStream?.dispose();
+            _cameraStream = null;
+            await _cameraCapture?.dispose();
+            _cameraCapture = null;
+            return;
+          }
           for (final track in _cameraCapture!.getVideoTracks()) {
             await _cameraStream!.addTrack(track);
             track.onEnded = () => cameraReady.value = false;
@@ -214,7 +242,13 @@ class HostSession extends RtcSession {
       if (!screenReady.value && !cameraReady.value) {
         throw StateError('No requested video source could be started');
       }
-      if (_controlOn) await Native.setControlEnabled(true);
+      if (_controlOn) {
+        if (!await Native.accessibilityEnabled()) throw StateError('Remote control requires RDesk Accessibility to be enabled');
+        if (ended) return;
+        await Native.setControlEnabled(true);
+        if (ended) { await Native.setControlEnabled(false); return; }
+      }
+      if (ended) return;
       captureReady.value = true;
       if (!_ready.isCompleted) _ready.complete();
     } catch (e, st) {

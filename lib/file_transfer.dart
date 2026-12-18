@@ -36,52 +36,77 @@ class FileTransfer {
   String? _name, _hash;
   int _size = 0;
   BytesBuilder? _buf;
+  Future<void> _sendQueue = Future<void>.value();
+  bool _disposed = false;
 
-  Future<void> send(String name, Uint8List bytes) async {
+  Future<void> send(String name, Uint8List bytes) {
+    final task = _sendQueue.then((_) => _sendFile(name, bytes));
+    _sendQueue = task.catchError((Object _) {});
+    return task;
+  }
+
+  Future<void> _sendFile(String name, Uint8List bytes) async {
+    if (_disposed) throw StateError('File transfer is closed');
     if (!allowed) { status.value = 'File transfer not permitted in this session'; return; }
     if (bytes.length > maxFileBytes) { status.value = 'File too large (max 200 MB)'; return; }
+    if (dc.state != RTCDataChannelState.RTCDataChannelOpen) throw StateError('File transfer channel is not open');
+    final safeName = safeFileName(name);
     final hash = c.sha256.convert(bytes).toString();
     progress.value = 0;
-    dc.send(RTCDataChannelMessage(jsonEncode({'k': 'start', 'name': safeFileName(name), 'size': bytes.length, 'sha256': hash})));
+    dc.send(RTCDataChannelMessage(jsonEncode({'k': 'start', 'name': safeName, 'size': bytes.length, 'sha256': hash})));
     for (var off = 0; off < bytes.length; off += _chunk) {
       while ((dc.bufferedAmount ?? 0) > (1 << 20)) {
-        await Future<void>.delayed(const Duration(milliseconds: 20)); // backpressure
+        if (_disposed || dc.state != RTCDataChannelState.RTCDataChannelOpen) throw StateError('File transfer channel closed during send');
+        await Future<void>.delayed(const Duration(milliseconds: 20));
       }
+      if (_disposed || dc.state != RTCDataChannelState.RTCDataChannelOpen) throw StateError('File transfer channel closed during send');
       final end = off + _chunk > bytes.length ? bytes.length : off + _chunk;
       dc.send(RTCDataChannelMessage.fromBinary(Uint8List.sublistView(bytes, off, end)));
       progress.value = end / bytes.length;
-      status.value = 'Sending ${safeFileName(name)}: ${(end * 100 ~/ bytes.length)}%';
+      status.value = 'Sending $safeName: ${(end * 100 ~/ bytes.length)}%';
     }
+    if (bytes.isEmpty) progress.value = 1;
+    if (_disposed || dc.state != RTCDataChannelState.RTCDataChannelOpen) throw StateError('File transfer channel closed before completion');
     dc.send(RTCDataChannelMessage(jsonEncode({'k': 'end'})));
     progress.value = 1;
-    status.value = 'Sent ${safeFileName(name)}';
+    status.value = 'Sent $safeName';
   }
 
   void _onMessage(RTCDataChannelMessage m) {
-    if (!allowed) return;
-    if (m.isBinary) {
-      if (_buf == null) return;
-      _buf!.add(m.binary);
-      if (_buf!.length > _size) { _abort('received more data than announced'); return; }
-      progress.value = _size == 0 ? 1 : _buf!.length / _size;
-      status.value = 'Receiving $_name: ${(progress.value! * 100).round()}%';
-      return;
-    }
-    final j = jsonDecode(m.text) as Map<String, dynamic>;
-    if (j['k'] == 'start') {
-      final size = j['size'];
-      if (size is! int || size < 0 || size > maxFileBytes || j['name'] is! String || j['sha256'] is! String) {
-        _abort('invalid file header');
+    if (!allowed || _disposed) return;
+    try {
+      if (m.isBinary) {
+        if (_buf == null) return;
+        _buf!.add(m.binary);
+        if (_buf!.length > _size) { _abort('received more data than announced'); return; }
+        progress.value = _size == 0 ? 1 : _buf!.length / _size;
+        status.value = 'Receiving $_name: ${(progress.value! * 100).round()}%';
         return;
       }
-      _name = safeFileName(j['name'] as String);
-      _size = size;
-      _hash = j['sha256'] as String;
-      _buf = BytesBuilder(copy: false);
-      progress.value = 0;
-      status.value = 'Receiving $_name...';
-    } else if (j['k'] == 'end') {
-      _finish();
+      final decoded = jsonDecode(m.text);
+      if (decoded is! Map<String, dynamic>) { _abort('invalid transfer message'); return; }
+      final j = decoded;
+      if (j['k'] == 'start') {
+        final size = j['size'], hash = j['sha256'], name = j['name'];
+        if (size is! int || size < 0 || size > maxFileBytes ||
+            name is! String || name.isEmpty || name.length > 240 ||
+            hash is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(hash)) {
+          _abort('invalid file header');
+          return;
+        }
+        if (_buf != null) _abort('previous transfer replaced by a new transfer');
+        _name = safeFileName(name);
+        _size = size;
+        _hash = hash;
+        _buf = BytesBuilder(copy: false);
+        progress.value = 0;
+        status.value = 'Receiving $_name...';
+      } else if (j['k'] == 'end') {
+        if (_buf == null) { _abort('unexpected transfer end'); return; }
+        unawaited(_finish());
+      } else { _abort('unknown transfer message'); }
+    } catch (error) {
+      _abort('malformed transfer message: $error');
     }
   }
 
@@ -92,24 +117,39 @@ class FileTransfer {
   }
 
   Future<void> _finish() async {
-    final buf = _buf, name = _name;
+    final buf = _buf, name = _name, expectedSize = _size, expectedHash = _hash;
     _buf = null;
     if (buf == null || name == null) return;
-    final bytes = buf.takeBytes();
-    if (bytes.length != _size || c.sha256.convert(bytes).toString() != _hash) {
+    try {
+      final bytes = buf.takeBytes();
+      if (bytes.length != expectedSize || c.sha256.convert(bytes).toString() != expectedHash) {
+        progress.value = null;
+        status.value = 'Rejected $name: size/hash mismatch';
+        return;
+      }
+      final dir = await receivedDir();
+      if (_disposed) return;
+      var file = File('${dir.path}/$name');
+      for (var i = 1; await file.exists(); i++) {
+        if (_disposed) return;
+        file = File('${dir.path}/$i-$name');
+      }
+      if (_disposed) return;
+      await file.writeAsBytes(bytes, flush: true);
+      if (_disposed) return;
+      progress.value = 1;
+      status.value = 'Received $name (${bytes.length} bytes, hash OK)';
+    } catch (error) {
+      if (_disposed) return;
       progress.value = null;
-      status.value = 'Rejected $name: size/hash mismatch';
-      return;
+      status.value = 'Could not save received file: $error';
     }
-    final dir = await receivedDir();
-    var f = File('${dir.path}/$name');
-    for (var i = 1; await f.exists(); i++) {
-      f = File('${dir.path}/$i-$name');
-    }
-    await f.writeAsBytes(bytes, flush: true);
-    progress.value = 1;
-    status.value = 'Received $name (${bytes.length} bytes, hash OK)';
   }
 
-  void dispose() { status.dispose(); progress.dispose(); }
+  void dispose() {
+    _disposed = true;
+    _buf = null;
+    status.dispose();
+    progress.dispose();
+  }
 }

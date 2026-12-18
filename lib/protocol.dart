@@ -30,6 +30,23 @@ String deviceIdFromPub(String pub) {
   return (n % BigInt.from(1000000000)).toString().padLeft(9, '0');
 }
 
+/// Validates the binding between a nine-digit device ID and its Ed25519 public key.
+bool isValidDeviceIdentity(Object? id, Object? pub) {
+  if (id is! String || !RegExp(r'^\d{9}$').hasMatch(id) || !isValidPub(pub)) return false;
+  try { return deviceIdFromPub(pub as String) == id; } catch (_) { return false; }
+}
+
+/// Validates session capabilities before they reach the UI or RTC layer.
+bool isValidCapabilities(Object? value, {bool requireVideo = true}) {
+  if (value is! List || value.isEmpty ||
+      value.any((cap) => cap is! String || !capNames.contains(cap))) return false;
+  final caps = value.cast<String>();
+  if (caps.toSet().length != caps.length) return false;
+  if (requireVideo && !caps.contains('view') && !caps.contains('camera')) return false;
+  if (caps.contains('control') && !caps.contains('view')) return false;
+  return true;
+}
+
 String formatId(String id) =>
     id.length == 9 ? '${id.substring(0, 3)} ${id.substring(3, 6)} ${id.substring(6)}' : id;
 

@@ -160,7 +160,7 @@ class SignalingClient {
         case 'ready':
           final id = m['deviceId'];
 
-          if (id is! String || id.length != 9) {
+          if (!isValidDeviceIdentity(id, identity.pub) || id != identity.deviceId) {
             throw StateError('Invalid server device ID');
           }
 

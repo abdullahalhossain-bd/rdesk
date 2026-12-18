@@ -16,6 +16,17 @@ void main() {
     expect(fingerprintOfPub(pubA), '8a255e253b8d921dab373a30b50eb026298e0a0c2e58082f1c631d133b486593');
   });
 
+  test('device identity and capability validation reject mismatches', () {
+    expect(isValidDeviceIdentity('378284061', pubA), isTrue);
+    expect(isValidDeviceIdentity('000000000', pubA), isFalse);
+    expect(isValidDeviceIdentity('378284061', 'not-a-public-key'), isFalse);
+    expect(isValidCapabilities(['view', 'control']), isTrue);
+    expect(isValidCapabilities(['camera']), isTrue);
+    expect(isValidCapabilities(['control']), isFalse);
+    expect(isValidCapabilities(['view', 'view']), isFalse);
+    expect(isValidCapabilities(['view', 'admin']), isFalse);
+  });
+
   test('SAS matches and is symmetric', () {
     expect(sas(pubA, pubB), '194700');
     expect(sas(pubB, pubA), '194700');
