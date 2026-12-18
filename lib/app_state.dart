@@ -708,7 +708,7 @@ class AppState extends ChangeNotifier {
         if (request != null && request.sessionId == message['sessionId'] &&
             sig != null && sig!.connected && host == null && viewer == null) {
           if (!isValidCapabilities(grantedRaw) ||
-              (grantedRaw as List).any((cap) => !approved.contains(cap))) {
+              grantedRaw.any((cap) => !approved.contains(cap))) {
             _accepted = null;
             _acceptedCaps = null;
             sig?.endSession(request.sessionId);
