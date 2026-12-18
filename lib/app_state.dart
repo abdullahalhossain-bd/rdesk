@@ -300,7 +300,11 @@ class AppState extends ChangeNotifier {
     await _sub?.cancel();
     sig = client;
     _sub = client.events.listen(
-      _onEvent,
+      (message) {
+        if (_disposed || generation != _connectionGeneration ||
+            !identical(sig, client)) return;
+        _onEvent(message);
+      },
       onError: (Object error) {
         if (_disposed || generation != _connectionGeneration) return;
         statusDetail = 'Signaling stream error: $error';
@@ -373,12 +377,21 @@ class AppState extends ChangeNotifier {
     status = 'offline';
     statusDetail ??= 'Connection lost. Reconnecting...';
 
-    _scheduleRetry();
-    notifyListeners();
+    final oldHost = host;
+    final oldViewer = viewer;
+    _accepted = null;
+    incoming = null;
+    pairPrompt = null;
+    pairCode = null;
 
-    // Cleanup is deliberately detached from the stream callback so cancelling
-    // an onDone/onError subscription cannot block the reconnect state machine.
+    _scheduleRetry();
+    if (!_disposed) notifyListeners();
+
+    // Active RTC sessions are bound to the old signaling client. End them
+    // locally instead of leaving a stale "connected" UI after reconnect.
     unawaited(() async {
+      await oldHost?.end('signaling_lost', notifyPeer: false);
+      await oldViewer?.end('signaling_lost', notifyPeer: false);
       try {
         await oldSub?.cancel();
       } catch (_) {}
@@ -411,6 +424,14 @@ class AppState extends ChangeNotifier {
     _retry = null;
 
     _connectionGeneration++;
+
+    final oldHost = host;
+    final oldViewer = viewer;
+    _accepted = null;
+    incoming = null;
+
+    await oldHost?.end('disconnected_by_user', notifyPeer: false);
+    await oldViewer?.end('disconnected_by_user', notifyPeer: false);
 
     await _sub?.cancel();
     _sub = null;
@@ -641,7 +662,8 @@ class AppState extends ChangeNotifier {
 
         if (request != null &&
             request.sessionId == message['sessionId'] &&
-            sig != null) {
+            sig != null && sig!.connected && host == null && viewer == null) {
+          _accepted = null;
           final granted = List<String>.from(
             message['caps'] as List,
           );
@@ -656,6 +678,7 @@ class AppState extends ChangeNotifier {
               request.fromId,
               granted,
               reason,
+              request.sessionId,
             ),
           );
 
@@ -664,6 +687,9 @@ class AppState extends ChangeNotifier {
         }
 
       case 'session.accepted':
+        if (sig == null || !sig!.connected || host != null || viewer != null) {
+          return;
+        }
         final hostData = message['host'] as Json;
         final caps = List<String>.from(
           message['caps'] as List,
@@ -677,7 +703,7 @@ class AppState extends ChangeNotifier {
           message['sessionId'] as String,
           hostData['pub'] as String,
           caps,
-          (reason) => _viewerEnded(id, caps, reason),
+          (reason) => _viewerEnded(id, caps, reason, message['sessionId'] as String),
         );
 
         viewer = session;
@@ -731,7 +757,9 @@ class AppState extends ChangeNotifier {
     String peer,
     List<String> caps,
     String reason,
+    String sessionId,
   ) {
+    if (host?.sessionId != sessionId) return;
     host = null;
     _accepted = null;
 
@@ -743,14 +771,16 @@ class AppState extends ChangeNotifier {
     } else if (reason != 'ended_by_user' && reason != 'capture_stopped') {
       _notices.add('Remote sharing ended: $reason');
     }
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   void _viewerEnded(
     String peer,
     List<String> caps,
     String reason,
+    String sessionId,
   ) {
+    if (viewer?.sessionId != sessionId) return;
     viewer = null;
 
     navKey.currentState?.maybePop();
@@ -762,7 +792,7 @@ class AppState extends ChangeNotifier {
         'Security check failed: connection refused',
       );
     }
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> endActive() async {
@@ -783,7 +813,19 @@ class AppState extends ChangeNotifier {
 
     final oldClient = sig;
     sig = null;
+    final oldHost = host;
+    final oldViewer = viewer;
+    host = null;
+    viewer = null;
+    _accepted = null;
+    incoming = null;
 
+    if (oldHost != null) {
+      unawaited(oldHost.end('app_disposed', notifyPeer: false));
+    }
+    if (oldViewer != null) {
+      unawaited(oldViewer.end('app_disposed', notifyPeer: false));
+    }
     if (oldClient != null) {
       unawaited(oldClient.close());
     }
