@@ -47,6 +47,13 @@ bool isValidCapabilities(Object? value, {bool requireVideo = true}) {
   return true;
 }
 
+/// Allows an unpaired one-time session, but never accepts a changed key
+/// for a device whose public key has already been pinned by permanent pairing.
+bool isPinnedPeerKeyAllowed({
+  required String? pinnedPub,
+  required String presentedPub,
+}) => pinnedPub == null || pinnedPub == presentedPub;
+
 String formatId(String id) =>
     id.length == 9 ? '${id.substring(0, 3)} ${id.substring(3, 6)} ${id.substring(6)}' : id;
 
