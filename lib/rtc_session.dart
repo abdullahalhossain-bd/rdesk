@@ -116,13 +116,32 @@ abstract class RtcSession {
   Future<void> end(String reason, {bool notifyPeer = true}) async {
     if (ended) return;
     ended = true;
-    if (notifyPeer) sig.endSession(sessionId);
+
+    // A lost signaling socket must never prevent local media/resource cleanup.
+    if (notifyPeer && sig.connected) {
+      try {
+        sig.endSession(sessionId);
+      } catch (_) {
+        // The peer will observe the transport closing; continue local cleanup.
+      }
+    }
+
     _statsTimer?.cancel();
-    await _sub?.cancel();
-    await onClose();
-    files?.dispose();
-    try { await ctl?.close(); } catch (_) {}
-    try { await pc?.close(); } catch (_) {}
+    try {
+      await _sub?.cancel();
+    } catch (_) {}
+    try {
+      await onClose();
+    } catch (_) {}
+    try {
+      files?.dispose();
+    } catch (_) {}
+    try {
+      await ctl?.close();
+    } catch (_) {}
+    try {
+      await pc?.close();
+    } catch (_) {}
     connected.value = false;
     onEnded(reason);
   }
