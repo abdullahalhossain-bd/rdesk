@@ -755,7 +755,7 @@ class AppState extends ChangeNotifier {
         final peerPub = hostData['pub'] as String;
         if (_outgoingTarget == null || id != _outgoingTarget ||
             !paired.any((peer) => peer.id == id && peer.pub == peerPub) ||
-            (capsRaw as List).any((cap) => !_outgoingCaps.contains(cap))) {
+            capsRaw.any((cap) => !_outgoingCaps.contains(cap))) {
           _outgoingTarget = null;
           _outgoingCaps = const [];
           _log('Rejected unsolicited or unpinned session acceptance from $id',
