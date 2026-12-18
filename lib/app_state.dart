@@ -531,10 +531,6 @@ class AppState extends ChangeNotifier {
       _notices.add('A connection request or session is already active');
       return;
     }
-    if (!paired.any((peer) => peer.id == target)) {
-      _notices.add('Pair with this device before starting a session');
-      return;
-    }
     _outgoingTarget = target;
     _outgoingCaps = List.unmodifiable(caps.toSet());
     try {
@@ -753,12 +749,14 @@ class AppState extends ChangeNotifier {
         }
         final id = hostData['deviceId'] as String;
         final peerPub = hostData['pub'] as String;
+        final pinnedPeers = paired.where((peer) => peer.id == id);
+        final pinnedPub = pinnedPeers.isEmpty ? null : pinnedPeers.first.pub;
         if (_outgoingTarget == null || id != _outgoingTarget ||
-            !paired.any((peer) => peer.id == id && peer.pub == peerPub) ||
+            !isPinnedPeerKeyAllowed(pinnedPub: pinnedPub, presentedPub: peerPub) ||
             capsRaw.any((cap) => !_outgoingCaps.contains(cap))) {
           _outgoingTarget = null;
           _outgoingCaps = const [];
-          _log('Rejected unsolicited or unpinned session acceptance from $id',
+          _log('Rejected unsolicited or identity-mismatched session acceptance from $id',
               deviceId: id, sessionId: sessionId);
           break;
         }
@@ -788,7 +786,8 @@ class AppState extends ChangeNotifier {
         );
 
         _log(
-          'Connected to $id as viewer (${caps.join(',')})',
+          'Connected to $id as viewer (${caps.join(',')})'
+          '${pinnedPub == null ? ' (one-time, not paired)' : ' (trusted device)'}',
         );
 
       case 'session.rejected':
