@@ -175,9 +175,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
   }
 
   Future<void> _sendFile() async {
-    final result = await FilePicker.pickFiles();
-    if (result == null || result.files.isEmpty) return;
-    final file = result.files.first;
+    final files = await FilePicker.pickFiles();
+    if (files.isEmpty) return;
+    final file = files.first;
     final bytes = await file.readAsBytes();
     await _s.files?.send(file.name, bytes);
   }
