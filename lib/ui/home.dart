@@ -91,7 +91,7 @@ class _HomePageState extends State<HomePage> {
     const SizedBox(height: 14),
     SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: online ? () { FocusScope.of(context).unfocus(); s.connectTo(_id.text, _caps.isEmpty ? ['view'] : _caps.toList()); } : null, icon: const Icon(Icons.link_rounded), label: const Text('Request secure connection'))),
     const SizedBox(height: 7),
-    Text('The remote device owner must approve the requested permissions.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+    Text('Pairing is optional: connect once with device ID and get approval each time. Pair only to save this device as trusted.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
   ]));
   Widget _pairCard(AppState s, bool online) => RDeskPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     const RDeskSectionTitle('Trusted device pairing'),
