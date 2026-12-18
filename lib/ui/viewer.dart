@@ -1,12 +1,38 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../protocol.dart';
 import '../rtc_session.dart';
+
+/// Viewer workspace: remote screen (primary), optional floating camera window,
+/// remote camera view, remote control dock and session controls.
+///
+/// Layout, top to bottom:
+///   1. Slim top bar   - peer id, control mode, source switch, files, status, end
+///   2. Video stage    - takes all remaining space; overlays are non-blocking
+///   3. Dock           - keyboard + device navigation (control) or flip (camera);
+///                       hidden entirely in view-only mode to give space back.
+
+/// Design tokens (graphite surfaces, single mint accent).
+abstract final class _Ui {
+  static const background = Color(0xFF0B0F0F);
+  static const surface = Color(0xFF131919);
+  static const surfaceHigh = Color(0xFF1B2323);
+  static const stroke = Color(0xFF283232);
+  static const stage = Color(0xFF060909);
+  static const text = Color(0xFFF0F4F3);
+  static const muted = Color(0xFF8C9E98);
+  static const accent = Color(0xFF4FD1B0);
+  static const warn = Color(0xFFE2B45A);
+  static const danger = Color(0xFFFF7A80);
+
+  /// Below this width, labels collapse to icon-only controls.
+  static const compactWidth = 420.0;
+}
 
 class ViewerScreen extends StatefulWidget {
   const ViewerScreen({super.key, required this.session, required this.peerId});
@@ -18,31 +44,51 @@ class ViewerScreen extends StatefulWidget {
 }
 
 class _ViewerScreenState extends State<ViewerScreen> {
-  static const _background = Color(0xFF080D0C);
-  static const _surface = Color(0xFF111A18);
-  static const _muted = Color(0xFF9BAEA7);
-  static const _accent = Color(0xFF55D6A5);
-
   Offset? _start;
   Offset? _last;
   DateTime? _startAt;
+
+  /// True while the remote camera fills the stage.
   late bool _cameraMode;
+
+  /// True while the floating camera window is shown over the screen.
   bool _showCameraWindow = false;
 
-  bool get _hasBothSources =>
-      widget.session.caps.contains('view') && widget.session.caps.contains('camera');
-  RTCVideoRenderer get _activeRenderer =>
-      _cameraMode ? widget.session.cameraRenderer : widget.session.renderer;
+  /// Touch feedback marker, kept in a notifier so taps don't rebuild the stage.
+  final ValueNotifier<_PulseEvent?> _pulse = ValueNotifier<_PulseEvent?>(null);
+  int _pulseId = 0;
+
+  /// Control hint that fades out shortly after the session opens.
+  bool _hintVisible = true;
+  Timer? _hintTimer;
+
+  bool _confirmOpen = false;
+
+  ViewerSession get _s => widget.session;
+
+  bool get _hasBothSources => _s.caps.contains('view') && _s.caps.contains('camera');
+  RTCVideoRenderer get _activeRenderer => _cameraMode ? _s.cameraRenderer : _s.renderer;
   ValueListenable<bool> get _activeTrack =>
-      _cameraMode ? widget.session.hasCameraTrack : widget.session.hasScreenTrack;
+      _cameraMode ? _s.hasCameraTrack : _s.hasScreenTrack;
 
   @override
   void initState() {
     super.initState();
-    _cameraMode = !widget.session.caps.contains('view') &&
-        widget.session.caps.contains('camera');
+    _cameraMode = !_s.caps.contains('view') && _s.caps.contains('camera');
+    _hintTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _hintVisible = false);
+    });
   }
 
+  @override
+  void dispose() {
+    _hintTimer?.cancel();
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  /// Maps a point in the stage to 0..1 coordinates of the rendered video,
+  /// accounting for letterboxing. Returns null outside the video area.
   Offset? _norm(Offset p, Size box) {
     final v = _activeRenderer.value;
     if (v.width == 0 || v.height == 0) return null;
@@ -54,31 +100,117 @@ class _ViewerScreenState extends State<ViewerScreen> {
     return Offset(x, y);
   }
 
+  // ---------------------------------------------------------------- actions
+
+  void _toggleSource() => setState(() {
+        if (_cameraMode || _showCameraWindow) {
+          _cameraMode = false;
+          _showCameraWindow = false;
+        } else {
+          _showCameraWindow = true;
+        }
+      });
+
+  void _expandCamera() => setState(() {
+        _cameraMode = true;
+        _showCameraWindow = false;
+      });
+
+  void _hideCameraWindow() => setState(() => _showCameraWindow = false);
+
+  void _sendPoint(String kind, Offset local, Size box) {
+    final n = _norm(local, box);
+    if (n == null) return;
+    _s.sendInput({'k': kind, 'x': n.dx, 'y': n.dy});
+    _pulse.value = _PulseEvent(++_pulseId, local, long: kind == 'long');
+    HapticFeedback.selectionClick();
+  }
+
+  void _finishSwipe(Size box) {
+    final a = _start, b = _last, t = _startAt;
+    _start = null;
+    _last = null;
+    _startAt = null;
+    if (a == null || b == null || t == null) return;
+    final na = _norm(a, box), nb = _norm(b, box);
+    if (na == null || nb == null) return;
+    final ms = DateTime.now().difference(t).inMilliseconds.clamp(50, 3000);
+    _s.sendInput({
+      'k': 'swipe',
+      'x1': na.dx,
+      'y1': na.dy,
+      'x2': nb.dx,
+      'y2': nb.dy,
+      'ms': ms,
+    });
+    _pulse.value = _PulseEvent(++_pulseId, b);
+  }
+
+  void _nav(String action) {
+    HapticFeedback.selectionClick();
+    _s.sendInput({'k': 'nav', 'a': action});
+  }
+
+  /// Asks for confirmation before ending the session, so a stray tap or back
+  /// gesture can't drop the connection. [popAfter] mirrors the original
+  /// back-gesture behaviour (end, then pop the route).
+  Future<void> _confirmEnd({required bool popAfter}) async {
+    if (_confirmOpen) return;
+    if (!_s.ended) {
+      _confirmOpen = true;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (_) => const _EndSessionDialog(),
+      );
+      _confirmOpen = false;
+      if (ok != true || !mounted) return;
+      await _s.end('ended_by_user');
+    }
+    if (popAfter && mounted && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _sendFile() async {
+    final result = await FilePicker.pickFiles();
+    if (result == null || result.files.isEmpty) return;
+    final file = result.files.first;
+    final bytes = await file.readAsBytes();
+    await _s.files?.send(file.name, bytes);
+  }
+
+  Future<void> _typeText() async {
+    final text = await showDialog<String>(
+      context: context,
+      builder: (_) => const _TypeTextDialog(),
+    );
+    if (!mounted) return;
+    if (text != null && text.isNotEmpty) _s.sendInput({'k': 'text', 's': text});
+  }
+
+  // ------------------------------------------------------------------ build
+
   @override
   Widget build(BuildContext context) {
-    final s = widget.session;
+    final compact = MediaQuery.sizeOf(context).width < _Ui.compactWidth;
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (!didPop && !s.ended) await s.end('ended_by_user');
-        if (!didPop && context.mounted && Navigator.of(context).canPop()) {
-          Navigator.of(context).pop();
-        }
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmEnd(popAfter: true);
       },
       child: Scaffold(
-        backgroundColor: _background,
+        backgroundColor: _Ui.background,
         body: SafeArea(
           child: Column(
             children: [
-              _header(),
-
+              _topBar(compact),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                  padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
                   child: _videoStage(),
                 ),
               ),
-              if (_cameraMode) _cameraFooter() else _controlFooter(),
+              _dock(compact),
             ],
           ),
         ),
@@ -86,81 +218,398 @@ class _ViewerScreenState extends State<ViewerScreen> {
     );
   }
 
-  Widget _header() {
-    final s = widget.session;
+  Widget _topBar(bool compact) {
+    final s = _s;
+    final controlling = !_cameraMode && s.canControl;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
       child: Row(
         children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 10),
-            child: Icon(Icons.devices_other_rounded, color: _muted, size: 21),
-          ),
-          const SizedBox(width: 4),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   formatId(widget.peerId),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: _Ui.text,
                     fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: .3,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: .2,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
                 const SizedBox(height: 3),
-                Text(
-                  _cameraMode ? 'REMOTE CAMERA' : 'REMOTE SCREEN CONTROL',
-                  style: const TextStyle(
-                    color: _muted,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.5,
-                  ),
-                ),
+                _ModeLabel(camera: _cameraMode, controlling: controlling),
               ],
             ),
           ),
+          if (_hasBothSources)
+            ValueListenableBuilder<bool>(
+              valueListenable: s.hasCameraTrack,
+              builder: (_, cameraReady, __) {
+                final toScreen = _cameraMode || _showCameraWindow;
+                return _PillButton(
+                  icon: toScreen ? Icons.desktop_windows_outlined : Icons.videocam_outlined,
+                  label: toScreen ? 'Screen' : 'Camera',
+                  iconColor: !toScreen && cameraReady ? _Ui.accent : _Ui.text,
+                  compact: compact,
+                  onPressed: _toggleSource,
+                );
+              },
+            ),
           if (s.caps.contains('files'))
             IconButton(
               tooltip: 'Send file',
               onPressed: _sendFile,
-              icon: const Icon(Icons.upload_file_rounded, color: Colors.white70),
+              icon: const Icon(Icons.upload_file_rounded, color: _Ui.muted, size: 22),
             ),
-          if (!_cameraMode && s.canControl)
-            IconButton(
-              tooltip: 'Type text remotely',
-              onPressed: _typeText,
-              icon: const Icon(Icons.keyboard_alt_outlined, color: Colors.white70),
-            ),
-          const SizedBox(width: 4),
-          _connectionBadge(),
           const SizedBox(width: 6),
-          IconButton.filledTonal(
+          _StatusBadge(session: s),
+          const SizedBox(width: 4),
+          IconButton(
             tooltip: 'End session',
+            onPressed: () => _confirmEnd(popAfter: false),
             style: IconButton.styleFrom(
-              backgroundColor: const Color(0xFF3A2022),
-              foregroundColor: const Color(0xFFFF858A),
+              foregroundColor: _Ui.danger,
+              backgroundColor: _Ui.danger.withValues(alpha: .12),
             ),
-            onPressed: () => s.end('ended_by_user'),
-            icon: const Icon(Icons.call_end_rounded, size: 19),
+            icon: const Icon(Icons.call_end_rounded, size: 20),
           ),
         ],
       ),
     );
   }
 
-  Widget _connectionBadge() => ValueListenableBuilder<String>(
-        valueListenable: widget.session.quality,
-        builder: (_, quality, __) {
-          final connected = widget.session.connected.value;
-          final color = connected ? _accent : const Color(0xFFE6B65C);
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+  Widget _videoStage() {
+    final s = _s;
+    final controllable = !_cameraMode && s.canControl;
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        final box = constraints.biggest;
+        final pipWidth = math.min(180.0, math.max(108.0, box.width * .3));
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: controllable ? (d) => _sendPoint('tap', d.localPosition, box) : null,
+          onLongPressStart:
+              controllable ? (d) => _sendPoint('long', d.localPosition, box) : null,
+          onPanStart: controllable
+              ? (d) {
+                  _start = d.localPosition;
+                  _last = null;
+                  _startAt = DateTime.now();
+                }
+              : null,
+          onPanUpdate: controllable ? (d) => _last = d.localPosition : null,
+          onPanEnd: controllable ? (_) => _finishSwipe(box) : null,
+          onPanCancel: () {
+            _start = null;
+            _last = null;
+            _startAt = null;
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            width: double.infinity,
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: .10),
+              color: _Ui.stage,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: controllable ? _Ui.accent.withValues(alpha: .38) : _Ui.stroke,
+              ),
+            ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // Both renderers live in the session; swapping which one is
+                // shown never stops either stream.
+                ValueListenableBuilder<RTCVideoValue>(
+                  valueListenable: _activeRenderer,
+                  builder: (_, __, ___) => RTCVideoView(
+                    _activeRenderer,
+                    key: ValueKey<bool>(_cameraMode),
+                    objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
+                  ),
+                ),
+                Positioned.fill(
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: _activeTrack,
+                    builder: (_, hasVideo, __) => AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      child: hasVideo
+                          ? const SizedBox.shrink(key: ValueKey('video'))
+                          : _WaitingOverlay(
+                              key: const ValueKey('waiting'),
+                              connected: s.connected,
+                              camera: _cameraMode,
+                            ),
+                    ),
+                  ),
+                ),
+                _TapPulseLayer(events: _pulse),
+                Positioned(
+                  top: 10,
+                  left: 10,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.width * .55),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_cameraMode)
+                          const _OverlayChip(
+                            icon: Icons.fiber_manual_record,
+                            iconColor: _Ui.danger,
+                            iconSize: 10,
+                            text: 'Camera live',
+                          ),
+                        if (s.files != null) _FileStatusChip(status: s.files!.status),
+                      ],
+                    ),
+                  ),
+                ),
+                if (_hasBothSources)
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    width: pipWidth,
+                    height: pipWidth * 4 / 3,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutCubic,
+                      transitionBuilder: (child, anim) => FadeTransition(
+                        opacity: anim,
+                        child: ScaleTransition(
+                          scale: Tween<double>(begin: .88, end: 1).animate(anim),
+                          alignment: Alignment.topRight,
+                          child: child,
+                        ),
+                      ),
+                      child: _showCameraWindow && !_cameraMode
+                          ? _CameraPip(
+                              key: const ValueKey('pip'),
+                              renderer: s.cameraRenderer,
+                              hasTrack: s.hasCameraTrack,
+                              onExpand: _expandCamera,
+                              onClose: _hideCameraWindow,
+                            )
+                          : const SizedBox.shrink(key: ValueKey('no-pip')),
+                    ),
+                  ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 12,
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 300),
+                      opacity: controllable && _hintVisible ? 1 : 0,
+                      child: const Center(
+                        child: _OverlayChip(
+                          icon: Icons.touch_app_rounded,
+                          text: 'Tap, hold or swipe to control',
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Bottom dock. Hidden in view-only mode so the screen gets the space.
+  Widget _dock(bool compact) {
+    final s = _s;
+    if (!_cameraMode && !s.canControl) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      decoration: const BoxDecoration(
+        color: _Ui.surface,
+        border: Border(top: BorderSide(color: _Ui.stroke)),
+      ),
+      child: _cameraMode ? _cameraDock() : _controlDock(compact),
+    );
+  }
+
+  Widget _controlDock(bool compact) => Row(
+        children: [
+          _PillButton(
+            icon: Icons.keyboard_alt_outlined,
+            label: 'Keyboard',
+            compact: compact,
+            onPressed: _typeText,
+          ),
+          const Spacer(),
+          _PillButton(
+            icon: Icons.arrow_back_rounded,
+            label: 'Back',
+            compact: compact,
+            onPressed: () => _nav('back'),
+          ),
+          const SizedBox(width: 6),
+          _PillButton(
+            icon: Icons.circle_outlined,
+            label: 'Home',
+            compact: compact,
+            onPressed: () => _nav('home'),
+          ),
+          const SizedBox(width: 6),
+          _PillButton(
+            icon: Icons.crop_square_rounded,
+            label: 'Recents',
+            compact: compact,
+            onPressed: () => _nav('recents'),
+          ),
+        ],
+      );
+
+  Widget _cameraDock() => Row(
+        children: [
+          const Icon(Icons.privacy_tip_outlined, color: _Ui.accent, size: 18),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              'Camera access is active. The device owner can stop it at any time.',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: _Ui.muted, fontSize: 12, height: 1.3),
+            ),
+          ),
+          const SizedBox(width: 10),
+          ValueListenableBuilder<bool>(
+            valueListenable: _s.connected,
+            builder: (_, connected, __) => _PillButton(
+              icon: Icons.cameraswitch_outlined,
+              label: 'Flip',
+              onPressed: connected ? _s.switchRemoteCamera : null,
+            ),
+          ),
+        ],
+      );
+}
+
+// ============================================================ private widgets
+
+class _PulseEvent {
+  const _PulseEvent(this.id, this.offset, {this.long = false});
+  final int id;
+  final Offset offset;
+  final bool long;
+}
+
+/// Expanding ring drawn where a remote tap, hold or swipe lands.
+class _TapPulseLayer extends StatelessWidget {
+  const _TapPulseLayer({required this.events});
+  final ValueListenable<_PulseEvent?> events;
+
+  static const _radius = 26.0;
+
+  @override
+  Widget build(BuildContext context) => Positioned.fill(
+        child: IgnorePointer(
+          child: ValueListenableBuilder<_PulseEvent?>(
+            valueListenable: events,
+            builder: (_, e, __) {
+              if (e == null) return const SizedBox.shrink();
+              return Stack(
+                children: [
+                  Positioned(
+                    left: e.offset.dx - _radius,
+                    top: e.offset.dy - _radius,
+                    child: TweenAnimationBuilder<double>(
+                      key: ValueKey<int>(e.id),
+                      tween: Tween<double>(begin: 0, end: 1),
+                      duration: Duration(milliseconds: e.long ? 650 : 420),
+                      curve: Curves.easeOut,
+                      builder: (_, t, __) => Opacity(
+                        opacity: 1 - t,
+                        child: Transform.scale(
+                          scale: .5 + .7 * t,
+                          child: Container(
+                            width: _radius * 2,
+                            height: _radius * 2,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _Ui.accent.withValues(alpha: .16),
+                              border: Border.all(
+                                color: _Ui.accent,
+                                width: e.long ? 3 : 2,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+}
+
+/// Subtitle under the peer id that states what the viewer can do right now.
+class _ModeLabel extends StatelessWidget {
+  const _ModeLabel({required this.camera, required this.controlling});
+  final bool camera;
+  final bool controlling;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, label, color) = camera
+        ? (Icons.videocam_outlined, 'Remote camera', _Ui.muted)
+        : controlling
+            ? (Icons.touch_app_rounded, 'Remote control', _Ui.accent)
+            : (Icons.visibility_outlined, 'View only', _Ui.muted);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13, color: color),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600),
+        ),
+      ],
+    );
+  }
+}
+
+/// Connection state and link quality.
+class _StatusBadge extends StatelessWidget {
+  const _StatusBadge({required this.session});
+  final ViewerSession session;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([session.quality, session.connected]),
+        builder: (_, __) {
+          final connected = session.connected.value;
+          final quality = session.quality.value;
+          final hasQuality = quality.startsWith('Good') ||
+              quality.startsWith('Fair') ||
+              quality.startsWith('Poor');
+          final color = !connected
+              ? _Ui.warn
+              : quality.startsWith('Poor')
+                  ? _Ui.danger
+                  : quality.startsWith('Fair')
+                      ? _Ui.warn
+                      : _Ui.accent;
+          final label = hasQuality ? quality : (connected ? 'Live' : 'Linking');
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .12),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
@@ -173,18 +622,11 @@ class _ViewerScreenState extends State<ViewerScreen> {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  quality.startsWith('Good') ||
-                          quality.startsWith('Fair') ||
-                          quality.startsWith('Poor')
-                      ? quality
-                      : connected
-                          ? 'LIVE'
-                          : 'LINKING',
+                  label,
                   style: TextStyle(
                     color: color,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: .5,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
@@ -192,412 +634,367 @@ class _ViewerScreenState extends State<ViewerScreen> {
           );
         },
       );
+}
 
-  Widget _videoStage() {
-    final s = widget.session;
-    return LayoutBuilder(
-      builder: (_, box) => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapUp: _cameraMode || !s.canControl
-            ? null
-            : (d) {
-                final n = _norm(d.localPosition, box.biggest);
-                if (n != null) s.sendInput({'k': 'tap', 'x': n.dx, 'y': n.dy});
-              },
-        onLongPressStart: _cameraMode || !s.canControl
-            ? null
-            : (d) {
-                final n = _norm(d.localPosition, box.biggest);
-                if (n != null) s.sendInput({'k': 'long', 'x': n.dx, 'y': n.dy});
-              },
-        onPanStart: _cameraMode || !s.canControl
-            ? null
-            : (d) {
-                _start = d.localPosition;
-                _startAt = DateTime.now();
-              },
-        onPanEnd: _cameraMode || !s.canControl ? null : (_) => _finishSwipe(box.biggest),
-        onPanUpdate: _cameraMode || !s.canControl ? null : (d) => _last = d.localPosition,
-        onPanCancel: () {
-          _start = null;
-          _last = null;
-        },
+/// Single pill-button style shared by the top bar and docks. Collapses to
+/// icon-only when [compact]; the label stays available as a tooltip.
+class _PillButton extends StatelessWidget {
+  const _PillButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.compact = false,
+    this.iconColor = _Ui.text,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool compact;
+  final Color iconColor;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: label,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 150),
+          opacity: onPressed == null ? .4 : 1,
+          child: Material(
+            color: _Ui.surfaceHigh,
+            clipBehavior: Clip.antiAlias,
+            shape: const StadiumBorder(side: BorderSide(color: _Ui.stroke)),
+            child: InkWell(
+              onTap: onPressed,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 40, minWidth: 40),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 14),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, size: 18, color: iconColor),
+                      if (!compact) ...[
+                        const SizedBox(width: 7),
+                        Text(
+                          label,
+                          style: const TextStyle(
+                            color: _Ui.text,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Small translucent label drawn over the video.
+class _OverlayChip extends StatelessWidget {
+  const _OverlayChip({
+    required this.icon,
+    required this.text,
+    this.iconColor = _Ui.text,
+    this.iconSize = 14,
+  });
+
+  final IconData icon;
+  final String text;
+  final Color iconColor;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: _Ui.background.withValues(alpha: .78),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Colors.white.withValues(alpha: .10)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: iconSize, color: iconColor),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _Ui.text,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+/// File transfer status, shown over the stage only while there is something to say
+/// (so showing or hiding it never resizes the video).
+class _FileStatusChip extends StatelessWidget {
+  const _FileStatusChip({required this.status});
+  final ValueListenable<String> status;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+        valueListenable: status,
+        builder: (_, value, __) => value.isEmpty
+            ? const SizedBox.shrink()
+            : _OverlayChip(
+                icon: Icons.swap_vert_rounded,
+                iconColor: _Ui.accent,
+                text: value,
+              ),
+      );
+}
+
+/// Floating camera window. Tap the preview to expand; X hides it.
+class _CameraPip extends StatelessWidget {
+  const _CameraPip({
+    super.key,
+    required this.renderer,
+    required this.hasTrack,
+    required this.onExpand,
+    required this.onClose,
+  });
+
+  final RTCVideoRenderer renderer;
+  final ValueListenable<bool> hasTrack;
+  final VoidCallback onExpand;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onExpand,
+        // Claim drags so they don't leak through as swipes on the screen below.
+        onPanUpdate: (_) {},
         child: Container(
-          width: double.infinity,
           decoration: BoxDecoration(
-            color: const Color(0xFF030605),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: Colors.white.withValues(alpha: .09)),
-            boxShadow: const [
-              BoxShadow(color: Color(0x44000000), blurRadius: 28, offset: Offset(0, 12)),
-            ],
+            color: _Ui.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: _Ui.accent.withValues(alpha: .7), width: 1.2),
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(
             fit: StackFit.expand,
             children: [
               ValueListenableBuilder<RTCVideoValue>(
-                valueListenable: _activeRenderer,
+                valueListenable: renderer,
                 builder: (_, __, ___) => RTCVideoView(
-                  _activeRenderer,
-                  objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
+                  renderer,
+                  objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
                 ),
               ),
               ValueListenableBuilder<bool>(
-                valueListenable: _activeTrack,
-                builder: (_, hasVideo, __) => hasVideo
+                valueListenable: hasTrack,
+                builder: (_, ready, __) => ready
                     ? const SizedBox.shrink()
-                    : _waitingOverlay(),
-              ),
-              if (_hasBothSources)
-                Positioned(
-                  top: 12,
-                  right: 12,
-                  child: ValueListenableBuilder<bool>(
-                    valueListenable: s.hasCameraTrack,
-                    builder: (_, cameraReady, __) => Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () => setState(() {
-                          if (_cameraMode || _showCameraWindow) {
-                            _cameraMode = false;
-                            _showCameraWindow = false;
-                          } else {
-                            _showCameraWindow = true;
-                          }
-                        }),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                          decoration: BoxDecoration(
-                            color: const Color(0xDD111A18),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: Colors.white24),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                _showCameraWindow ? Icons.screen_share_outlined : Icons.camera_alt_rounded,
-                                color: cameraReady ? _accent : _muted,
-                                size: 17,
+                    : Container(
+                        color: _Ui.surface,
+                        alignment: Alignment.center,
+                        child: const Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: _Ui.accent,
                               ),
-                              const SizedBox(width: 7),
-                              Text(
-                                _showCameraWindow ? 'Screen' : 'Camera',
-                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
-                              ),
-                            ],
-                          ),
+                            ),
+                            SizedBox(height: 8),
+                            Text(
+                              'Camera starting',
+                              style: TextStyle(color: _Ui.muted, fontSize: 10),
+                            ),
+                          ],
                         ),
                       ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(8, 12, 8, 6),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, _Ui.background.withValues(alpha: .8)],
                     ),
                   ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.open_in_full_rounded, size: 12, color: _Ui.text),
+                      SizedBox(width: 5),
+                      Text(
+                        'Tap to expand',
+                        style: TextStyle(
+                          color: _Ui.text,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              if (_hasBothSources && _showCameraWindow)
-                Positioned(
-                  right: 12,
-                  top: 58,
-                  width: 148,
-                  height: 190,
-                  child: GestureDetector(
-                    onTap: () => setState(() => _cameraMode = true),
+              ),
+              Positioned(
+                top: 4,
+                right: 4,
+                child: Tooltip(
+                  message: 'Hide camera',
+                  child: InkWell(
+                    onTap: onClose,
+                    customBorder: const CircleBorder(),
                     child: Container(
+                      padding: const EdgeInsets.all(5),
                       decoration: BoxDecoration(
-                        color: _surface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: _accent, width: 1.4),
-                        boxShadow: const [
-                          BoxShadow(color: Colors.black54, blurRadius: 18, offset: Offset(0, 8)),
-                        ],
+                        color: _Ui.background.withValues(alpha: .7),
+                        shape: BoxShape.circle,
                       ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          ValueListenableBuilder<RTCVideoValue>(
-                            valueListenable: s.cameraRenderer,
-                            builder: (_, __, ___) => RTCVideoView(
-                              s.cameraRenderer,
-                              objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-                            ),
-                          ),
-                          ValueListenableBuilder<bool>(
-                            valueListenable: s.hasCameraTrack,
-                            builder: (_, ready, __) => ready
-                                ? const SizedBox.shrink()
-                                : Container(
-                                    color: _surface,
-                                    alignment: Alignment.center,
-                                    child: const Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.videocam_outlined, color: _muted, size: 25),
-                                        SizedBox(height: 7),
-                                        Text('Camera starting', style: TextStyle(color: Colors.white, fontSize: 10)),
-                                      ],
-                                    ),
-                                  ),
-                          ),
-                          Positioned(
-                            left: 7,
-                            right: 7,
-                            bottom: 7,
-                            child: Row(
-                              children: [
-                                const Expanded(
-                                  child: Text('REMOTE CAMERA', style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .6)),
-                                ),
-                                InkWell(
-                                  onTap: () => setState(() {
-                                    _showCameraWindow = false;
-                                    _cameraMode = false;
-                                  }),
-                                  child: const Padding(
-                                    padding: EdgeInsets.all(5),
-                                    child: Icon(Icons.screen_share_outlined, color: Colors.white, size: 17),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+                      child: const Icon(Icons.close_rounded, size: 15, color: _Ui.text),
                     ),
                   ),
                 ),
-
-              if (!_cameraMode && s.canControl)
-                Positioned(
-                  left: 12,
-                  bottom: 12,
-                  child: IgnorePointer(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: .62),
-                        borderRadius: BorderRadius.circular(11),
-                        border: Border.all(color: Colors.white.withValues(alpha: .12)),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.touch_app_rounded, size: 15, color: Colors.white70),
-                          SizedBox(width: 7),
-                          Text(
-                            'Tap  ·  hold  ·  swipe',
-                            style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              if (_cameraMode)
-                Positioned(
-                  top: 12,
-                  left: 12,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF401E22).withValues(alpha: .88),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.fiber_manual_record, size: 9, color: Color(0xFFFF858A)),
-                        SizedBox(width: 6),
-                        Text('CAMERA LIVE', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1)),
-                      ],
-                    ),
-                  ),
-                ),
+              ),
             ],
           ),
         ),
-      ),
-    );
-  }
+      );
+}
 
-  Widget _waitingOverlay() => Container(
-        color: const Color(0xFF080D0C),
+class _WaitingOverlay extends StatelessWidget {
+  const _WaitingOverlay({super.key, required this.connected, required this.camera});
+  final ValueListenable<bool> connected;
+  final bool camera;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        color: _Ui.background,
         alignment: Alignment.center,
+        padding: const EdgeInsets.all(24),
         child: ValueListenableBuilder<bool>(
-          valueListenable: widget.session.connected,
-          builder: (_, connected, __) => Column(
+          valueListenable: connected,
+          builder: (_, isConnected, __) => Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.videocam_outlined, size: 36, color: _muted),
+              Icon(
+                camera ? Icons.videocam_outlined : Icons.desktop_windows_outlined,
+                size: 34,
+                color: _Ui.muted,
+              ),
               const SizedBox(height: 14),
               Text(
-                connected ? 'Waiting for video' : 'Connecting to device',
-                style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800),
+                isConnected ? 'Waiting for video' : 'Connecting to device',
+                style: const TextStyle(
+                  color: _Ui.text,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const SizedBox(height: 6),
               Text(
-                connected ? 'The media stream is being prepared.' : 'Establishing an encrypted media connection.',
+                isConnected
+                    ? 'The media stream is being prepared.'
+                    : 'Establishing an encrypted media connection.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: _muted, fontSize: 11),
+                style: const TextStyle(color: _Ui.muted, fontSize: 12),
               ),
-              const SizedBox(height: 16),
-              const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: _accent)),
+              const SizedBox(height: 18),
+              const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2, color: _Ui.accent),
+              ),
             ],
           ),
         ),
       );
+}
 
-  Widget _cameraFooter() => SafeArea(
-        top: false,
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(16, 13, 16, 12),
-          decoration: const BoxDecoration(
-            color: _surface,
-            border: Border(top: BorderSide(color: Color(0xFF263832))),
-          ),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.privacy_tip_outlined, color: _accent, size: 19),
-                  const SizedBox(width: 9),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Camera access is active', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
-                        SizedBox(height: 3),
-                        Text('The device owner can stop the camera at any time.', style: TextStyle(color: _muted, fontSize: 10)),
-                      ],
-                    ),
-                  ),
-                  ValueListenableBuilder<bool>(
-                    valueListenable: widget.session.connected,
-                    builder: (_, connected, __) => FilledButton.tonalIcon(
-                      onPressed: connected ? widget.session.switchRemoteCamera : null,
-                      icon: const Icon(Icons.cameraswitch_outlined, size: 17),
-                      label: const Text('Flip'),
-                      style: FilledButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        backgroundColor: const Color(0xFF263832),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (widget.session.files != null) _fileStatus(),
-            ],
-          ),
+class _EndSessionDialog extends StatelessWidget {
+  const _EndSessionDialog();
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        backgroundColor: _Ui.surfaceHigh,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text(
+          'End this session?',
+          style: TextStyle(color: _Ui.text, fontSize: 18, fontWeight: FontWeight.w700),
         ),
-      );
-
-  Widget _controlFooter() => SafeArea(
-        top: false,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          decoration: const BoxDecoration(
-            color: _surface,
-            border: Border(top: BorderSide(color: Color(0xFF263832))),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.session.canControl)
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text('DEVICE NAVIGATION', style: TextStyle(color: _muted, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.3)),
-                    ),
-                    _navButton(Icons.arrow_back_rounded, 'Back', 'back'),
-                    const SizedBox(width: 7),
-                    _navButton(Icons.circle_outlined, 'Home', 'home'),
-                    const SizedBox(width: 7),
-                    _navButton(Icons.crop_square_rounded, 'Recent', 'recents'),
-                  ],
-                )
-              else
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('VIEW ONLY', style: TextStyle(color: _muted, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.3)),
-                ),
-              if (widget.session.files != null) _fileStatus(),
-            ],
-          ),
-        ),
-      );
-
-  Widget _navButton(IconData icon, String label, String action) => OutlinedButton.icon(
-        onPressed: () => widget.session.sendInput({'k': 'nav', 'a': action}),
-        icon: Icon(icon, size: 16),
-        label: Text(label),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: Colors.white,
-          side: const BorderSide(color: Color(0xFF35463F)),
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-        ),
-      );
-
-  Widget _fileStatus() => ValueListenableBuilder<String>(
-        valueListenable: widget.session.files!.status,
-        builder: (_, status, __) => status.isEmpty
-            ? const SizedBox.shrink()
-            : Padding(
-                padding: const EdgeInsets.only(top: 9),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(status, style: const TextStyle(color: _muted, fontSize: 10)),
-                ),
-              ),
-      );
-
-  void _finishSwipe(Size box) {
-    final a = _start, b = _last, t = _startAt;
-    _start = null;
-    _last = null;
-    _startAt = null;
-    if (a == null || b == null || t == null) return;
-    final na = _norm(a, box), nb = _norm(b, box);
-    if (na == null || nb == null) return;
-    final ms = DateTime.now().difference(t).inMilliseconds.clamp(50, 3000);
-    widget.session.sendInput({
-      'k': 'swipe',
-      'x1': na.dx,
-      'y1': na.dy,
-      'x2': nb.dx,
-      'y2': nb.dy,
-      'ms': ms,
-    });
-  }
-
-  Future<void> _sendFile() async {
-    final files = await FilePicker.pickFiles();
-    final file = files.firstOrNull;
-    if (file == null) return;
-    final bytes = await file.readAsBytes();
-    await widget.session.files?.send(file.name, bytes);
-  }
-
-  Future<void> _typeText() async {
-    final controller = TextEditingController();
-    final text = await showDialog<String>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Type on remote device'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: 'Enter text to send'),
+        content: const Text(
+          'The remote connection will close and you will stop seeing the device.',
+          style: TextStyle(color: _Ui.muted, fontSize: 14, height: 1.35),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Send text')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Stay connected', style: TextStyle(color: _Ui.muted)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: _Ui.danger,
+              foregroundColor: _Ui.background,
+            ),
+            child: const Text('End session'),
+          ),
         ],
-      ),
-    );
-    controller.dispose();
-    if (text != null && text.isNotEmpty) widget.session.sendInput({'k': 'text', 's': text});
-  }
+      );
 }
+
+/// Owns its controller so it is disposed with the dialog, not while the
+/// dialog's exit animation is still running.
+class _TypeTextDialog extends StatefulWidget {
+  const _TypeTextDialog();
+
+  @override
+  State<_TypeTextDialog> createState() => _TypeTextDialogState();
+}
+
+class _TypeTextDialogState extends State<_TypeTextDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        backgroundColor: _Ui.surfaceHigh,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text(
+          'Type on remote device',
+          style: TextStyle(color: _Ui.text, fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        content: TextField(
+          controller: _controller,
+          autofocus: true,
+          cursorColor: _Ui.accent,
+          style: const TextStyle(color: _Ui.text),
+          textInputAction: TextInputAction.send,
+          onSubmitted: (value) => Navigator.pop(context, value),
+          decoration: InputDecoration(
+            hintText: 'Text to send',
+            hintStyle: const TextStyle(color: _Ui.muted),
+            filled: true,
+            fillColor: _Ui.background,
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
