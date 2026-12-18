@@ -27,6 +27,12 @@ void main() {
     expect(isValidCapabilities(['view', 'admin']), isFalse);
   });
 
+  test('one-time sessions allow unpaired peers but preserve paired key pins', () {
+    expect(isPinnedPeerKeyAllowed(pinnedPub: null, presentedPub: pubA), isTrue);
+    expect(isPinnedPeerKeyAllowed(pinnedPub: pubA, presentedPub: pubA), isTrue);
+    expect(isPinnedPeerKeyAllowed(pinnedPub: pubA, presentedPub: pubB), isFalse);
+  });
+
   test('SAS matches and is symmetric', () {
     expect(sas(pubA, pubB), '194700');
     expect(sas(pubB, pubA), '194700');
