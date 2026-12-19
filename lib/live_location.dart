@@ -17,7 +17,8 @@ class LiveLocation {
     if (!latitude.isFinite || latitude < -90 || latitude > 90 ||
         !longitude.isFinite || longitude < -180 || longitude > 180 ||
         !metres.isFinite || metres < 0 || metres > 100000 ||
-        timestamp <= 0 || timestamp > DateTime.now().millisecondsSinceEpoch + 300000) return null;
+        timestamp <= DateTime.now().millisecondsSinceEpoch - 120000 ||
+        timestamp > DateTime.now().millisecondsSinceEpoch + 300000) return null;
     return LiveLocation(latitude: latitude, longitude: longitude, accuracy: metres, timestamp: timestamp);
   }
 }
