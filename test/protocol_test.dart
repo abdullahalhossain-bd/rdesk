@@ -23,6 +23,8 @@ void main() {
     expect(isValidCapabilities(['view', 'control']), isTrue);
     expect(isValidCapabilities(['camera']), isTrue);
     expect(isValidCapabilities(['location']), isTrue);
+    expect(isValidCapabilities(['audio']), isTrue);
+    expect(isValidCapabilities(['audio', 'view', 'control']), isTrue);
     expect(isValidCapabilities(['control']), isFalse);
     expect(isValidCapabilities(['files']), isFalse);
     expect(isValidCapabilities(['view', 'view']), isFalse);
