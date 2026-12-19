@@ -374,7 +374,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
     final s = _s;
     final controllable = !_cameraMode && s.canControl;
     return LayoutBuilder(
-      builder: (_, constraints) {
+      builder: (context, constraints) {
+        final reduceMotion = MediaQuery.of(context).disableAnimations;
+        final motionDuration = reduceMotion ? Duration.zero : const Duration(milliseconds: 220);
         final box = constraints.biggest;
         final pipWidth = math.min(180.0, math.max(108.0, box.width * .3));
         return GestureDetector(
@@ -397,7 +399,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
             _startAt = null;
           },
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
+            duration: motionDuration,
             width: double.infinity,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
@@ -424,7 +426,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                   child: ValueListenableBuilder<bool>(
                     valueListenable: _activeTrack,
                     builder: (_, hasVideo, __) => AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
+                      duration: motionDuration,
                       child: hasVideo
                           ? const SizedBox.shrink(key: ValueKey('video'))
                           : _WaitingOverlay(
@@ -464,7 +466,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                     width: pipWidth,
                     height: pipWidth * 4 / 3,
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
+                      duration: motionDuration,
                       switchInCurve: Curves.easeOutCubic,
                       transitionBuilder: (child, anim) => FadeTransition(
                         opacity: anim,
@@ -491,7 +493,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                   bottom: 12,
                   child: IgnorePointer(
                     child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 300),
+                      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 300),
                       opacity: controllable && _hintVisible ? 1 : 0,
                       child: const Center(
                         child: _OverlayChip(
@@ -599,7 +601,9 @@ class _TapPulseLayer extends StatelessWidget {
   static const _radius = 26.0;
 
   @override
-  Widget build(BuildContext context) => Positioned.fill(
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) return const SizedBox.shrink();
+    return Positioned.fill(
         child: IgnorePointer(
           child: ValueListenableBuilder<_PulseEvent?>(
             valueListenable: events,
@@ -641,6 +645,7 @@ class _TapPulseLayer extends StatelessWidget {
           ),
         ),
       );
+  }
 }
 
 /// Subtitle under the peer id that states what the viewer can do right now.
@@ -743,7 +748,7 @@ class _PillButton extends StatelessWidget {
   Widget build(BuildContext context) => Tooltip(
         message: label,
         child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 150),
+          duration: MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 150),
           opacity: onPressed == null ? .4 : 1,
           child: Material(
             color: _Ui.surfaceHigh,
