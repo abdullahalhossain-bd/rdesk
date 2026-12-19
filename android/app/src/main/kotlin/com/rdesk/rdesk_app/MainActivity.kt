@@ -150,6 +150,20 @@ class MainActivity : FlutterActivity() {
                 override fun onProviderDisabled(provider: String) {}
             }
             locationListener = listener
+            // Emit the best cached fix immediately; fresh fixes follow through the same stream.
+            val lastKnown = providers.mapNotNull { provider ->
+                try { manager.getLastKnownLocation(provider) } catch (_: SecurityException) { null }
+            }.maxByOrNull { it.time }
+            if (lastKnown != null) {
+                locationSink?.success(mapOf(
+                    "k" to "location",
+                    "lat" to lastKnown.latitude,
+                    "lon" to lastKnown.longitude,
+                    "accuracy" to lastKnown.accuracy.toDouble(),
+                    "timestamp" to lastKnown.time,
+                    "lastKnown" to true
+                ))
+            }
             providers.forEach { provider ->
                 manager.requestLocationUpdates(provider, 5000L, 5f, listener, Looper.getMainLooper())
             }
