@@ -295,12 +295,11 @@ class HostSession extends RtcSession {
           ctl = ch;
           ch.onMessage = _onCtl;
           ch.onDataChannelState = (state) {
-            if (state == RTCDataChannelState.RTCDataChannelOpen) _publishCameraStatus();
-            if (state == RTCDataChannelState.RTCDataChannelOpen && caps.contains('location') && !locationSharing.value) {
-              unawaited(startLocationSharing().catchError((error) {
-                debugPrint('RDesk live location startup failed: $error');
-              }));
+            if (state == RTCDataChannelState.RTCDataChannelOpen) {
+              _publishCameraStatus();
             }
+            // Location sharing is deliberately user-initiated from the session UI.
+            // Opening a data channel must never start location collection implicitly.
           };
         } else if (ch.label == 'file') {
           files = FileTransfer(ch, allowed: caps.contains('files'));
