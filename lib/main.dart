@@ -253,7 +253,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final s = widget.state;
     final pages = [
       HomePage(state: s),
-      DevicesPage(state: s, onPairDevice: () => setState(() => _i = 0)),
+      DevicesPage(state: s),
       ActiveSessionPage(state: s),
       const FilesPage(),
       MorePage(state: s),
