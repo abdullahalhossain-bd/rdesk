@@ -56,7 +56,7 @@ abstract class RtcSession {
     p.onTrack = (event) {
       if (event.track.kind == 'audio') {
         _remoteAudioTrack = event.track;
-        event.track.enabled = voiceEnabled.value;
+        event.track.enabled = true;
       }
     };
     p.onIceCandidate = (c) {
@@ -110,6 +110,7 @@ abstract class RtcSession {
   Future<void> onSdp(String kind, Json m);
 
   Future<void> setVoiceEnabled(bool enabled) async {
+    if (!caps.contains('audio')) throw StateError('This session does not include voice communication');
     if (ended || enabled == voiceEnabled.value) return;
     if (enabled && (pc == null || !connected.value)) throw StateError('Wait until the secure media connection is ready');
     if (!enabled) {
@@ -148,7 +149,7 @@ abstract class RtcSession {
 
   Future<void> _stopVoice() async {
     voiceEnabled.value = false;
-    if (_remoteAudioTrack != null) _remoteAudioTrack!.enabled = false;
+    // Muting the local microphone must not mute incoming peer audio.
     try { await _voiceSender?.replaceTrack(null); } catch (_) {}
     _voiceSender = null;
     final capture = _voiceCapture;
@@ -347,7 +348,7 @@ class HostSession extends RtcSession {
           cameraReady.value = false;
         }
       }
-      if (!screenReady.value && !cameraReady.value && !caps.contains('location')) {
+      if (!screenReady.value && !cameraReady.value && !caps.contains('location') && !caps.contains('audio')) {
         throw StateError('No requested video source could be started');
       }
       if (_controlOn) {
@@ -377,10 +378,12 @@ class HostSession extends RtcSession {
       return;
     }
     await setRemote(m['sdp'] as String, 'offer');
-    final audioTransceiver = (await pc!.getTransceivers())
-        .where((transceiver) => transceiver.receiver.track?.kind == 'audio')
-        .firstOrNull;
-    _voiceSender = audioTransceiver?.sender;
+    if (caps.contains('audio')) {
+      final audioTransceiver = (await pc!.getTransceivers())
+          .where((transceiver) => transceiver.receiver.track?.kind == 'audio')
+          .firstOrNull;
+      _voiceSender = audioTransceiver?.sender;
+    }
     if (_screenStream != null) {
       for (final track in _screenStream!.getVideoTracks()) {
         await pc!.addTrack(track, _screenStream!);
@@ -571,11 +574,13 @@ class ViewerSession extends RtcSession {
       };
       final f = await pc!.createDataChannel('file', RTCDataChannelInit()..ordered = true);
       files = FileTransfer(f, allowed: caps.contains('files'));
-      final audioTransceiver = await pc!.addTransceiver(
-        kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,
-        init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendRecv),
-      );
-      _voiceSender = audioTransceiver.sender;
+      if (caps.contains('audio')) {
+        final audioTransceiver = await pc!.addTransceiver(
+          kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,
+          init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendRecv),
+        );
+        _voiceSender = audioTransceiver.sender;
+      }
       final slots = (caps.contains('view') ? 1 : 0) + (caps.contains('camera') ? 1 : 0);
       for (var i = 0; i < slots; i++) {
         await pc!.addTransceiver(
