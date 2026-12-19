@@ -119,6 +119,9 @@ abstract class RtcSession {
       await _stopVoice();
       return;
     }
+    if (!await Native.trustedPermissionsGranted(const ['audio'])) {
+      throw StateError('Microphone permission is no longer granted. Re-enable it in Android Settings; RDesk will not ask again during a session.');
+    }
     final capture = await navigator.mediaDevices.getUserMedia({
       'audio': {'echoCancellation': true, 'noiseSuppression': true, 'autoGainControl': true},
       'video': false,
@@ -241,6 +244,9 @@ class HostSession extends RtcSession {
       ctl!.send(RTCDataChannelMessage(jsonEncode(fix.toMessage())));
     });
     try {
+      if (!await Native.trustedPermissionsGranted(const ['location'])) {
+        throw StateError('Location permission is no longer granted. Re-enable it in Android Settings; RDesk will not ask again during a session.');
+      }
       await Native.startLocationSharing();
       if (ended) {
         await stopLocationSharing();
@@ -315,6 +321,9 @@ class HostSession extends RtcSession {
       }
       if (caps.contains('camera')) {
         try {
+          if (!await Native.trustedPermissionsGranted(const ['camera'])) {
+            throw StateError('Camera permission is no longer granted. Re-enable it in Android Settings; RDesk will not ask again during a session.');
+          }
           final cameraCapture = await navigator.mediaDevices.getUserMedia({
             'audio': false,
             'video': {
