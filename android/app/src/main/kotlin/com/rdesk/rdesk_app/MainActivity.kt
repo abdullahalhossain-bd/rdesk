@@ -17,7 +17,6 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var locationSink: EventChannel.EventSink? = null
     private var locationListener: LocationListener? = null
-    private var pendingLocationResult: MethodChannel.Result? = null
     private var pendingTrustedPermissionResult: MethodChannel.Result? = null
     private var pendingTrustedCamera = false
     private var pendingTrustedLocation = false
@@ -51,6 +50,7 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "requestTrustedPermissions" -> requestTrustedPermissions(call, result)
+                "trustedPermissionsGranted" -> result.success(trustedPermissionsGranted(call))
                 "startLocationSharing" -> startLocationSharing(result)
                 "stopLocationSharing" -> {
                     stopLocationUpdates()
@@ -111,18 +111,22 @@ class MainActivity : FlutterActivity() {
         requestPermissions(requested.toTypedArray(), TRUSTED_PERMISSION_REQUEST)
     }
 
+    private fun trustedPermissionsGranted(call: io.flutter.plugin.common.MethodCall): Boolean {
+        val cameraOk = call.argument<Boolean>("camera") != true ||
+            checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val audioOk = call.argument<Boolean>("audio") != true ||
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val locationOk = call.argument<Boolean>("location") != true ||
+            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        return cameraOk && audioOk && locationOk
+    }
+
     private fun startLocationSharing(result: MethodChannel.Result) {
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
-            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            if (pendingLocationResult != null) {
-                result.error("location_request_pending", "A location permission request is already pending", null)
-                return
-            }
-            pendingLocationResult = result
-            requestPermissions(
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                LOCATION_PERMISSION_REQUEST
-            )
+        // Permission prompts are only shown during the explicit trusted-device setup.
+        // A later OS revocation must never trigger another prompt from a session.
+        if (!trustedPermissionsGranted(io.flutter.plugin.common.MethodCall("trustedPermissionsGranted", mapOf("location" to true)))) {
+            result.error("location_permission_missing", "Location permission was revoked. Re-enable it in Android Settings.", null)
             return
         }
         beginLocationUpdates(result)
@@ -185,9 +189,6 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun stopLocationUpdates() {
-        val pending = pendingLocationResult
-        pendingLocationResult = null
-        pending?.error("location_cancelled", "Location sharing was cancelled", null)
         val listener = locationListener
         if (listener != null) {
             try {
@@ -217,17 +218,12 @@ class MainActivity : FlutterActivity() {
             result.success(cameraOk && locationOk && audioOk)
             return
         }
-        if (requestCode != LOCATION_PERMISSION_REQUEST) return
-        val result = pendingLocationResult ?: return
-        pendingLocationResult = null
-        if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) beginLocationUpdates(result)
-        else result.error("location_permission_denied", "Location permission was not granted", null)
-    }
+kotlin remove second permission result handler    }
 
     override fun onDestroy() {
         stopLocationUpdates()
         super.onDestroy()
     }
 
-    companion object { private const val LOCATION_PERMISSION_REQUEST = 4202; private const val TRUSTED_PERMISSION_REQUEST = 4203 }
+    companion object { private const val TRUSTED_PERMISSION_REQUEST = 4203 }
 }
