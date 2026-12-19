@@ -262,7 +262,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     return ListenableBuilder(
       listenable: s,
       builder: (context, _) {
-        final wide = MediaQuery.sizeOf(context).width >= 760;
+        final wide = MediaQuery.sizeOf(context).width >= 768;
         final reduceMotion = MediaQuery.of(context).disableAnimations;
         final page = AnimatedSwitcher(
           duration: reduceMotion ? Duration.zero : RDeskTokens.motionStandard,
