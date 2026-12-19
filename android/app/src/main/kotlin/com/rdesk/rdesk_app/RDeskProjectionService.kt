@@ -47,7 +47,7 @@ class RDeskProjectionService : Service() {
 
         fun setLocationSink(sink: EventChannel.EventSink?) {
             locationSink = sink
-            if (sink != null) running?.emitLastKnownLocation()
+            if (sink != null && locationSharing) running?.emitLastKnownLocation()
         }
 
         fun start(context: android.content.Context, callback: (String?) -> Unit) {
