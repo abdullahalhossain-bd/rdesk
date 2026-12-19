@@ -16,6 +16,16 @@ class Native {
     return await _ch.invokeMethod<bool>('requestTrustedPermissions', {'camera': caps.contains('camera'), 'location': caps.contains('location'), 'audio': caps.contains('audio')}) ?? false;
   }
 
+  /// Checks already-granted Android permissions without showing a system prompt.
+  static Future<bool> trustedPermissionsGranted(List<String> caps) async {
+    if (!_ok) return true;
+    return await _ch.invokeMethod<bool>('trustedPermissionsGranted', {
+      'camera': caps.contains('camera'),
+      'location': caps.contains('location'),
+      'audio': caps.contains('audio'),
+    }) ?? false;
+  }
+
   static Future<void> startLocationSharing() async {
     if (!_ok) throw UnsupportedError('Live location sharing is currently Android-only');
     await _ch.invokeMethod('startLocationSharing');
