@@ -68,6 +68,7 @@ class _DevicesPageState extends State<DevicesPage> {
       'control': 'Control device',
       'camera': 'Camera',
       'location': 'Live location',
+      'audio': 'Voice communication',
       'files': 'File transfer',
       'clipboard': 'Clipboard',
     };
@@ -148,7 +149,12 @@ class _DevicesPageState extends State<DevicesPage> {
               Navigator.pop(dialogContext);
               state.connectTo(peer.id, const ['location']);
             }, child: const Text('Live location')),
-          if (grant?.caps.contains('camera') == true)
+          if (grant?.caps.contains('audio') == true)
+            TextButton(onPressed: () {
+              Navigator.pop(dialogContext);
+              state.connectTo(peer.id, const ['audio']);
+            }, child: const Text('Voice communication')),
+          if (grant?.caps.contains('camera') == true
             TextButton(onPressed: () {
               Navigator.pop(dialogContext);
               state.connectTo(peer.id, const ['camera']);
