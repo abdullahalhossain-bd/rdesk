@@ -33,3 +33,8 @@ return (
 Do not change the Worker media relay or existing `view` / `control` rules.
 After editing, deploy from the Cloudflare Worker project directory with
 `npx wrangler deploy`, then verify `/health`.
+
+
+## Two-way voice capability
+
+For the optional WebRTC voice feature, also add `"audio"` to the Worker's `validCaps()` allowlist and permit `caps.includes("audio")` in the source-capability condition inside `isValidSessionCaps()`. This is required for audio-only sessions as well as combined screen/voice sessions. The Worker continues to relay only SDP/ICE signaling; audio media flows peer-to-peer over WebRTC.
