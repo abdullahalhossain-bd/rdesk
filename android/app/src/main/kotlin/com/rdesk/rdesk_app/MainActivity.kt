@@ -21,6 +21,7 @@ class MainActivity : FlutterActivity() {
     private var pendingTrustedPermissionResult: MethodChannel.Result? = null
     private var pendingTrustedCamera = false
     private var pendingTrustedLocation = false
+    private var pendingTrustedAudio = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -87,6 +88,10 @@ class MainActivity : FlutterActivity() {
             checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requested.add(Manifest.permission.CAMERA)
         }
+        if (call.argument<Boolean>("audio") == true &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requested.add(Manifest.permission.RECORD_AUDIO)
+        }
         if (call.argument<Boolean>("location") == true) {
             if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                 requested.add(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -101,6 +106,7 @@ class MainActivity : FlutterActivity() {
         }
         pendingTrustedCamera = call.argument<Boolean>("camera") == true
         pendingTrustedLocation = call.argument<Boolean>("location") == true
+        pendingTrustedAudio = call.argument<Boolean>("audio") == true
         pendingTrustedPermissionResult = result
         requestPermissions(requested.toTypedArray(), TRUSTED_PERMISSION_REQUEST)
     }
@@ -200,12 +206,15 @@ class MainActivity : FlutterActivity() {
             pendingTrustedPermissionResult = null
             val cameraOk = !pendingTrustedCamera ||
                 checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            val audioOk = !pendingTrustedAudio ||
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            pendingTrustedAudio = false
             val locationOk = !pendingTrustedLocation ||
                 checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                 checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
             pendingTrustedCamera = false
             pendingTrustedLocation = false
-            result.success(cameraOk && locationOk)
+            result.success(cameraOk && locationOk && audioOk)
             return
         }
         if (requestCode != LOCATION_PERMISSION_REQUEST) return
