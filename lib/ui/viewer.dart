@@ -288,7 +288,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                 );
               },
             ),
-          if (compact && (s.caps.contains('view') || s.caps.contains('control') || s.caps.contains('files')))
+          if (compact && (s.caps.contains('view') || s.caps.contains('control') || s.caps.contains('files') || s.caps.contains('audio') || s.caps.contains('location')))
             PopupMenuButton<String>(
               tooltip: 'Session tools',
               onSelected: (action) {
@@ -305,7 +305,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                 }
               },
               itemBuilder: (context) => [
-                if (s.caps.contains('view'))
+                if (s.caps.contains('audio'))
                   PopupMenuItem(
                     value: 'voice',
                     child: Row(children: [
@@ -336,7 +336,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
               icon: const Icon(Icons.more_horiz_rounded, color: _Ui.muted),
             )
           else ...[
-            if (s.caps.contains('view'))
+            if (s.caps.contains('audio'))
               ValueListenableBuilder<bool>(
                 valueListenable: s.voiceEnabled,
                 builder: (_, enabled, __) => IconButton(
