@@ -131,7 +131,9 @@ abstract class RtcSession {
       throw StateError('No microphone audio track was created');
     }
     try {
-      _voiceSender = await pc!.addTrack(track, capture);
+      final sender = _voiceSender;
+      if (sender == null) throw StateError('This session did not negotiate a two-way audio channel');
+      await sender.replaceTrack(track);
       _voiceCapture = capture;
       _remoteAudioTrack?.enabled = true;
       voiceEnabled.value = true;
@@ -364,6 +366,10 @@ class HostSession extends RtcSession {
       return;
     }
     await setRemote(m['sdp'] as String, 'offer');
+    final audioTransceiver = (await pc!.getTransceivers())
+        .where((transceiver) => transceiver.receiver.track.kind == 'audio')
+        .firstOrNull;
+    _voiceSender = audioTransceiver?.sender;
     if (_screenStream != null) {
       for (final track in _screenStream!.getVideoTracks()) {
         await pc!.addTrack(track, _screenStream!);
@@ -553,10 +559,11 @@ class ViewerSession extends RtcSession {
       };
       final f = await pc!.createDataChannel('file', RTCDataChannelInit()..ordered = true);
       files = FileTransfer(f, allowed: caps.contains('files'));
-      await pc!.addTransceiver(
+      final audioTransceiver = await pc!.addTransceiver(
         kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,
         init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendRecv),
       );
+      _voiceSender = audioTransceiver.sender;
       final slots = (caps.contains('view') ? 1 : 0) + (caps.contains('camera') ? 1 : 0);
       for (var i = 0; i < slots; i++) {
         await pc!.addTransceiver(
