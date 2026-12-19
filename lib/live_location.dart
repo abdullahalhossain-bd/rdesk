@@ -16,11 +16,12 @@ class LiveLocation {
     final accuracy = value['accuracy'], timestamp = value['timestamp'];
     if (lat is! num || lon is! num || accuracy is! num || timestamp is! int) return null;
     final latitude = lat.toDouble(), longitude = lon.toDouble(), metres = accuracy.toDouble();
+    final lastKnown = value['lastKnown'] == true;
     if (!latitude.isFinite || latitude < -90 || latitude > 90 ||
         !longitude.isFinite || longitude < -180 || longitude > 180 ||
         !metres.isFinite || metres < 0 || metres > 100000 ||
-        timestamp <= DateTime.now().millisecondsSinceEpoch - 120000 ||
+        (!lastKnown && timestamp <= DateTime.now().millisecondsSinceEpoch - 120000) ||
         timestamp > DateTime.now().millisecondsSinceEpoch + 300000) return null;
-    return LiveLocation(latitude: latitude, longitude: longitude, accuracy: metres, timestamp: timestamp, lastKnown: value['lastKnown'] == true);
+    return LiveLocation(latitude: latitude, longitude: longitude, accuracy: metres, timestamp: timestamp, lastKnown: lastKnown);
   }
 }
