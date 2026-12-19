@@ -46,9 +46,20 @@ class RDeskProjectionService : Service() {
 
         fun setLocationSharing(context: android.content.Context, enabled: Boolean) {
             locationSharing = enabled
-            mainHandler.post {
-                running?.refreshNotification()
-                if (!screenSharing && !locationSharing && !microphoneSharing) running?.stopSelf()
+            if (enabled && running == null) {
+                val intent = Intent(context, RDeskProjectionService::class.java)
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
+                    else context.startService(intent)
+                } catch (error: Exception) {
+                    locationSharing = false
+                    throw error
+                }
+            } else {
+                mainHandler.post {
+                    running?.refreshNotification()
+                    if (!screenSharing && !locationSharing && !microphoneSharing) running?.stopSelf()
+                }
             }
         }
 
