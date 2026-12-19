@@ -154,7 +154,7 @@ class _DevicesPageState extends State<DevicesPage> {
               Navigator.pop(dialogContext);
               state.connectTo(peer.id, const ['audio']);
             }, child: const Text('Voice communication')),
-          if (grant?.caps.contains('camera') == true
+          if (grant?.caps.contains('camera') == true)
             TextButton(onPressed: () {
               Navigator.pop(dialogContext);
               state.connectTo(peer.id, const ['camera']);
