@@ -19,6 +19,8 @@ class MainActivity : FlutterActivity() {
     private var locationListener: LocationListener? = null
     private var pendingLocationResult: MethodChannel.Result? = null
     private var pendingTrustedPermissionResult: MethodChannel.Result? = null
+    private var pendingTrustedCamera = false
+    private var pendingTrustedLocation = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -97,6 +99,8 @@ class MainActivity : FlutterActivity() {
             result.success(true)
             return
         }
+        pendingTrustedCamera = call.argument<Boolean>("camera") == true
+        pendingTrustedLocation = call.argument<Boolean>("location") == true
         pendingTrustedPermissionResult = result
         requestPermissions(requested.toTypedArray(), TRUSTED_PERMISSION_REQUEST)
     }
@@ -180,7 +184,14 @@ class MainActivity : FlutterActivity() {
         if (requestCode == TRUSTED_PERMISSION_REQUEST) {
             val result = pendingTrustedPermissionResult ?: return
             pendingTrustedPermissionResult = null
-            result.success(grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED })
+            val cameraOk = !pendingTrustedCamera ||
+                checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            val locationOk = !pendingTrustedLocation ||
+                checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            pendingTrustedCamera = false
+            pendingTrustedLocation = false
+            result.success(cameraOk && locationOk)
             return
         }
         if (requestCode != LOCATION_PERMISSION_REQUEST) return
