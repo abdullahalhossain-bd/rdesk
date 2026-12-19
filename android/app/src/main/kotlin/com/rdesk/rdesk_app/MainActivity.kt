@@ -124,6 +124,9 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun stopLocationUpdates() {
+        val pending = pendingLocationResult
+        pendingLocationResult = null
+        pending?.error("location_cancelled", "Location sharing was cancelled", null)
         val listener = locationListener
         if (listener != null) {
             try {
