@@ -143,7 +143,7 @@ class ActiveSessionPage extends StatelessWidget {
                           ),
                         ),
                       ),
-                    if (host?.caps.contains('control') == true)
+                    if (host?.caps.contains('location') == true)
                       RDeskPanel(
                         child: ValueListenableBuilder<bool>(
                           valueListenable: host!.locationSharing,
