@@ -1074,7 +1074,7 @@ class _LiveLocationDialog extends StatelessWidget {
   Widget build(BuildContext context) => AlertDialog(
         title: const Text('Live device location'),
         content: SizedBox(
-          width: math.min(MediaQuery.sizeOf(context).width * .82, 420),
+          width: math.min(MediaQuery.sizeOf(context).width * .82, 420).toDouble(),
           child: ValueListenableBuilder<LiveLocation?>(
             valueListenable: location,
             builder: (_, fix, __) {
