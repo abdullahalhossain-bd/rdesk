@@ -1104,9 +1104,10 @@ class _LiveLocationMap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const zoom = 15, tileSize = 256.0;
-    final scale = math.pow(2.0, zoom);
-    final lat = location.latitude.clamp(-85.05112878, 85.05112878) * math.pi / 180;
-    final worldX = (location.longitude + 180) / 360 * scale;
+    final scale = math.pow(2.0, zoom).toDouble();
+    final lat = location.latitude.clamp(-85.05112878, 85.05112878).toDouble() * math.pi / 180;
+    final longitude = location.longitude.clamp(-179.999999, 179.999999).toDouble();
+    final worldX = (longitude + 180) / 360 * scale;
     final worldY = (1 - math.log(math.tan(lat) + 1 / math.cos(lat)) / math.pi) / 2 * scale;
     final tileX = worldX.floor(), tileY = worldY.floor();
     final px = (worldX - tileX) * tileSize, py = (worldY - tileY) * tileSize;
@@ -1117,8 +1118,8 @@ class _LiveLocationMap extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: LayoutBuilder(builder: (context, constraints) {
-          final dx = constraints.maxWidth / 2 - centerX;
-          final dy = 125 - centerY;
+          final dx = 384 - centerX;
+          final dy = 384 - centerY;
           return Stack(children: [
             Positioned.fill(child: ColoredBox(color: Colors.black12)),
             Center(
@@ -1136,9 +1137,9 @@ class _LiveLocationMap extends StatelessWidget {
                           width: tileSize,
                           height: tileSize,
                           child: Image.network(
-                            'https://tile.openstreetmap.org/$zoom/${tileX + x}/${tileY + y}.png',
+                            'https://tile.openstreetmap.org/$zoom/${((tileX + x) % scale.toInt() + scale.toInt()) % scale.toInt()}/${(tileY + y).clamp(0, scale.toInt() - 1)}.png',
                             fit: BoxFit.cover,
-                            headers: const {'User-Agent': 'RDesk/0.1.0'},
+                            headers: const {'User-Agent': 'RDesk/0.1.0 (+https://github.com/abdullahalhossain-bd/rdesk)'},
                             errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFFE8E5DD)),
                           ),
                         ),
