@@ -11,6 +11,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../protocol.dart';
 import '../live_location.dart';
 import '../rtc_session.dart';
+import 'rdesk_ui.dart';
 
 /// Viewer workspace: remote screen (primary), optional floating camera window,
 /// remote camera view, remote control dock and session controls.
@@ -23,16 +24,16 @@ import '../rtc_session.dart';
 
 /// Design tokens (graphite surfaces, single mint accent).
 abstract final class _Ui {
-  static const background = Color(0xFF0B0F0F);
-  static const surface = Color(0xFF131919);
-  static const surfaceHigh = Color(0xFF1B2323);
-  static const stroke = Color(0xFF283232);
+  static const background = RDeskTokens.background;
+  static const surface = RDeskTokens.surface;
+  static const surfaceHigh = RDeskTokens.surfaceRaised;
+  static const stroke = RDeskTokens.stroke;
   static const stage = Color(0xFF060909);
-  static const text = Color(0xFFF0F4F3);
-  static const muted = Color(0xFF8C9E98);
-  static const accent = Color(0xFF4FD1B0);
-  static const warn = Color(0xFFE2B45A);
-  static const danger = Color(0xFFFF7A80);
+  static const text = RDeskTokens.foreground;
+  static const muted = RDeskTokens.muted;
+  static const accent = RDeskTokens.accent;
+  static const warn = RDeskTokens.warning;
+  static const danger = RDeskTokens.danger;
 
   /// Below this width, labels collapse to icon-only controls.
   static const compactWidth = 420.0;
@@ -282,33 +283,73 @@ class _ViewerScreenState extends State<ViewerScreen> {
                 );
               },
             ),
-          if (s.caps.contains('view'))
-            ValueListenableBuilder<bool>(
-              valueListenable: s.voiceEnabled,
-              builder: (_, enabled, __) => IconButton(
-                tooltip: enabled ? 'Turn microphone off' : 'Enable microphone',
-                onPressed: () => _toggleVoice(!enabled),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 36, height: 40),
-                visualDensity: VisualDensity.compact,
-                icon: Icon(enabled ? Icons.mic : Icons.mic_off, color: enabled ? _Ui.accent : _Ui.muted, size: 21),
+          if (compact)
+            PopupMenuButton<String>(
+              tooltip: 'Session tools',
+              onSelected: (action) {
+                switch (action) {
+                  case 'voice':
+                    _toggleVoice(!_s.voiceEnabled.value);
+                  case 'location':
+                    _showLiveLocation();
+                  case 'file':
+                    _sendFile();
+                }
+              },
+              itemBuilder: (context) => [
+                if (s.caps.contains('view'))
+                  PopupMenuItem(
+                    value: 'voice',
+                    child: Row(children: [
+                      Icon(s.voiceEnabled.value ? Icons.mic_off_rounded : Icons.mic_rounded, size: 19),
+                      const SizedBox(width: 10),
+                      Text(s.voiceEnabled.value ? 'Mute microphone' : 'Enable microphone'),
+                    ]),
+                  ),
+                if (s.caps.contains('control'))
+                  const PopupMenuItem(
+                    value: 'location',
+                    child: Row(children: [
+                      Icon(Icons.location_on_outlined, size: 19),
+                      SizedBox(width: 10),
+                      Text('Live location'),
+                    ]),
+                  ),
+                if (s.caps.contains('files'))
+                  const PopupMenuItem(
+                    value: 'file',
+                    child: Row(children: [
+                      Icon(Icons.upload_file_rounded, size: 19),
+                      SizedBox(width: 10),
+                      Text('Send file'),
+                    ]),
+                  ),
+              ],
+              icon: const Icon(Icons.more_horiz_rounded, color: _Ui.muted),
+            )
+          else ...[
+            if (s.caps.contains('view'))
+              ValueListenableBuilder<bool>(
+                valueListenable: s.voiceEnabled,
+                builder: (_, enabled, __) => IconButton(
+                  tooltip: enabled ? 'Turn microphone off' : 'Enable microphone',
+                  onPressed: () => _toggleVoice(!enabled),
+                  icon: Icon(enabled ? Icons.mic_rounded : Icons.mic_off_rounded, color: enabled ? _Ui.accent : _Ui.muted, size: 21),
+                ),
               ),
-            ),
-          if (s.caps.contains('control'))
-            IconButton(
-              tooltip: 'View live location',
-              onPressed: _showLiveLocation,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 36, height: 40),
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.location_on_outlined, color: _Ui.muted, size: 21),
-            ),
-          if (s.caps.contains('files'))
-            IconButton(
-              tooltip: 'Send file',
-              onPressed: _sendFile,
-              icon: const Icon(Icons.upload_file_rounded, color: _Ui.muted, size: 22),
-            ),
+            if (s.caps.contains('control'))
+              IconButton(
+                tooltip: 'View live location',
+                onPressed: _showLiveLocation,
+                icon: const Icon(Icons.location_on_outlined, color: _Ui.muted, size: 21),
+              ),
+            if (s.caps.contains('files'))
+              IconButton(
+                tooltip: 'Send file',
+                onPressed: _sendFile,
+                icon: const Icon(Icons.upload_file_rounded, color: _Ui.muted, size: 22),
+              ),
+          ],
           const SizedBox(width: 6),
           _StatusBadge(session: s),
           const SizedBox(width: 4),
