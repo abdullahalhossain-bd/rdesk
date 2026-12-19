@@ -351,20 +351,69 @@ class Overlays extends StatelessWidget {
         listenable: state,
         builder: (_, __) {
           final r = state.incoming, p = state.pairPrompt;
-          if (r == null && p == null) return const SizedBox.shrink();
-          return Positioned.fill(
-            child: Material(
-              color: Colors.black54,
-              child: Center(
-                child: Card(
-                  margin: const EdgeInsets.all(24),
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: r != null ? IncomingCard(state: state, req: r) : PairCard(state: state, p: p!),
+          final activePeer = state.activeUnattendedPeer;
+          if (r == null && p == null && activePeer == null) {
+            return const SizedBox.shrink();
+          }
+          return Stack(
+            children: [
+              if (activePeer != null)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Material(
+                      color: Theme.of(context).colorScheme.errorContainer,
+                      elevation: 8,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        child: Row(
+                          children: [
+                            Icon(Icons.warning_amber_rounded,
+                              color: Theme.of(context).colorScheme.onErrorContainer),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'UNATTENDED ACCESS ACTIVE · ${formatId(activePeer.id)}',
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.onErrorContainer,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: state.stopUnattendedAccess,
+                              child: Text('STOP ACCESS',
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.onErrorContainer,
+                                  fontWeight: FontWeight.w900,
+                                )),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
+              if (r != null || p != null)
+                Positioned.fill(
+                  child: Material(
+                    color: Colors.black54,
+                    child: Center(
+                      child: Card(
+                        margin: const EdgeInsets.all(24),
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: r != null ? IncomingCard(state: state, req: r) : PairCard(state: state, p: p!),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           );
         },
       );

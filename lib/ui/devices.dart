@@ -39,6 +39,106 @@ class _DevicesPageState extends State<DevicesPage> {
     if (remove == true) await widget.state.removePaired(peer);
   }
 
+  Future<void> _manageUnattended(BuildContext context, AppState state, Peer peer) async {
+    final existing = state.trustedDeviceFor(peer.id, peer.pub);
+    if (existing != null) {
+      final revoke = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Revoke unattended access?'),
+          content: Text('Stop future automatic access for ${existing.name}? Any active session with this device will also be ended.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep access')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Revoke access'),
+            ),
+          ],
+        ),
+      );
+      if (revoke == true) await state.revokeUnattended(peer);
+      return;
+    }
+
+    final name = TextEditingController(text: 'Device ${formatId(peer.id)}');
+    final selected = <String>{'view', 'control'};
+    const labels = {
+      'view': 'View screen',
+      'control': 'Control device',
+      'camera': 'Camera',
+      'files': 'File transfer',
+      'clipboard': 'Clipboard',
+    };
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Enable unattended access'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('The device owner is granting this paired controller access without a new approval prompt. Only the permissions selected here will be allowed.'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: name,
+                  maxLength: 32,
+                  decoration: const InputDecoration(labelText: 'Device name', counterText: ''),
+                ),
+                const SizedBox(height: 8),
+                for (final entry in labels.entries)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(entry.value),
+                    value: selected.contains(entry.key),
+                    onChanged: (value) => setDialogState(() {
+                      if (value == true) {
+                        selected.add(entry.key);
+                        if (entry.key == 'control') selected.add('view');
+                      } else {
+                        selected.remove(entry.key);
+                        if (entry.key == 'view') selected.remove('control');
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: isValidCapabilities(selected.toList())
+                  ? () => Navigator.pop(context, {
+                        'name': name.text.trim(),
+                        'caps': selected.toList(),
+                      })
+                  : null,
+              child: const Text('Confirm and trust'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final deviceName = name.text.trim();
+    name.dispose();
+    if (result != null) {
+      await state.grantUnattended(
+        peer,
+        List<String>.from(result['caps'] as List),
+        name: deviceName,
+      );
+    }
+  }
+
+  String _lastConnectedLabel(int timestamp) {
+    if (timestamp <= 0) return 'Never connected';
+    final date = DateTime.fromMillisecondsSinceEpoch(timestamp).toLocal();
+    return 'Last connected: ${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+  }
+
   Widget _pairingPanel(AppState state, BuildContext context) {
     final online = state.status == 'online';
     final colors = Theme.of(context).colorScheme;
@@ -219,14 +319,26 @@ class _DevicesPageState extends State<DevicesPage> {
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
-                                              Text(formatId(state.paired[i].id), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-                                              const SizedBox(height: 3),
                                               Text(
-                                                state.hasCameraConsent(state.paired[i].id, state.paired[i].pub)
-                                                    ? 'Trusted · remembered camera consent'
-                                                    : 'Trusted · session approval required',
-                                                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                                                state.trustedDeviceFor(state.paired[i].id, state.paired[i].pub)?.name ?? 'Paired device',
+                                                style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
                                               ),
+                                              const SizedBox(height: 3),
+                                              Text(formatId(state.paired[i].id),
+                                                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
+                                              if (state.trustedDeviceFor(state.paired[i].id, state.paired[i].pub) case final grant?) ...[
+                                                const SizedBox(height: 4),
+                                                Text('Unattended · ${grant.caps.join(', ')}',
+                                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.primary)),
+                                                Text(_lastConnectedLabel(grant.lastConnectedAt),
+                                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
+                                              ] else
+                                                Text(
+                                                  state.hasCameraConsent(state.paired[i].id, state.paired[i].pub)
+                                                      ? 'Paired · remembered camera consent only'
+                                                      : 'Paired · session approval required',
+                                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                                                ),
                                             ],
                                           ),
                                         ),
@@ -261,6 +373,21 @@ class _DevicesPageState extends State<DevicesPage> {
                                         label: const Text('Request screen & control'),
                                       ),
                                     ),
+                                    const SizedBox(height: 8),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: OutlinedButton.icon(
+                                        onPressed: state.status == 'online'
+                                            ? () => _manageUnattended(context, state, state.paired[i])
+                                            : null,
+                                        icon: Icon(state.trustedDeviceFor(state.paired[i].id, state.paired[i].pub) == null
+                                            ? Icons.verified_user_outlined
+                                            : Icons.shield_outlined),
+                                        label: Text(state.trustedDeviceFor(state.paired[i].id, state.paired[i].pub) == null
+                                            ? 'Enable unattended access'
+                                            : 'Revoke unattended access'),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -271,7 +398,7 @@ class _DevicesPageState extends State<DevicesPage> {
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(
-                          'A trusted device can still be asked to approve each session and each requested capability.',
+                          'Pairing saves device identity. Unattended access is a separate, explicit permission grant and can be revoked at any time.',
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
                         ),
                       ),

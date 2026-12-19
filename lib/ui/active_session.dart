@@ -265,6 +265,26 @@ class ActiveSessionPage extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const RDeskSectionTitle('Session safety'),
+                          if (state.activeUnattendedPeer != null) ...[
+                            Text(
+                              'Unattended access is active for ${formatId(state.activeUnattendedPeer!.id)}. Stop Access revokes this device grant and ends the current session.',
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.error, height: 1.5),
+                            ),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: colors.error,
+                                  foregroundColor: colors.onError,
+                                ),
+                                onPressed: state.stopUnattendedAccess,
+                                icon: const Icon(Icons.gpp_bad_outlined),
+                                label: const Text('Stop access & revoke trust'),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           Text(
                             'The device owner can end this session at any time. Access is limited to the capabilities approved for this session.',
                             style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant, height: 1.5),
