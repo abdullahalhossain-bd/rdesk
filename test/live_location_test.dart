@@ -14,6 +14,7 @@ void main() {
     expect(LiveLocation.fromJson({'k':'location','lat':0,'lon':181,'accuracy':1,'timestamp':now}), isNull);
     expect(LiveLocation.fromJson({'k':'location','lat':0,'lon':0,'accuracy':-1,'timestamp':now}), isNull);
     expect(LiveLocation.fromJson({'k':'location','lat':0,'lon':0,'accuracy':1,'timestamp':'now'}), isNull);
+    expect(LiveLocation.fromJson({'k':'location','lat':0,'lon':0,'accuracy':1,'timestamp':now - 180000}), isNull);
     expect(LiveLocation.fromJson({'k':'not-location','lat':0,'lon':0,'accuracy':1,'timestamp':now}), isNull);
   });
 }
