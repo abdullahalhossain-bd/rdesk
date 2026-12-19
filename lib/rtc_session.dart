@@ -134,10 +134,12 @@ abstract class RtcSession {
       final sender = _voiceSender;
       if (sender == null) throw StateError('This session did not negotiate a two-way audio channel');
       await sender.replaceTrack(track);
+      await Native.setMicrophoneSharing(true);
       _voiceCapture = capture;
       _remoteAudioTrack?.enabled = true;
       voiceEnabled.value = true;
     } catch (_) {
+      try { await _voiceSender?.replaceTrack(null); } catch (_) {}
       for (final item in capture.getTracks()) { try { await item.stop(); } catch (_) {} }
       await capture.dispose();
       rethrow;
@@ -155,6 +157,7 @@ abstract class RtcSession {
       try { await track.stop(); } catch (_) {}
     }
     try { await capture?.dispose(); } catch (_) {}
+    try { await Native.setMicrophoneSharing(false); } catch (_) {}
   }
 
   Future<void> _pollStats() async {
