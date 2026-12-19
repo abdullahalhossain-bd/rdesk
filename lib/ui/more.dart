@@ -112,7 +112,7 @@ class _MoreItem extends StatelessWidget {
         ),
         child: Icon(icon, color: colors.primary),
       ),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w750)),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Text(subtitle),
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: onTap,
