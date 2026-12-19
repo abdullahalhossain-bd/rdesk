@@ -67,6 +67,7 @@ class _DevicesPageState extends State<DevicesPage> {
       'view': 'View screen',
       'control': 'Control device',
       'camera': 'Camera',
+      'location': 'Live location',
       'files': 'File transfer',
       'clipboard': 'Clipboard',
     };
@@ -365,6 +366,33 @@ class _DevicesPageState extends State<DevicesPage> {
                                       ],
                                     ),
                                     const SizedBox(height: 12),
+                                    Builder(builder: (context) {
+                                      final grant = state.trustedDeviceFor(state.paired[i].id, state.paired[i].pub);
+                                      return Row(
+                                        children: [
+                                          Expanded(
+                                            child: OutlinedButton.icon(
+                                              onPressed: canConnect && grant?.caps.contains('camera') == true
+                                                  ? () => state.connectTo(state.paired[i].id, const ['camera'])
+                                                  : null,
+                                              icon: const Icon(Icons.videocam_outlined),
+                                              label: const Text('Camera'),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: OutlinedButton.icon(
+                                              onPressed: canConnect && grant?.caps.contains('location') == true
+                                                  ? () => state.connectTo(state.paired[i].id, const ['location'])
+                                                  : null,
+                                              icon: const Icon(Icons.location_on_outlined),
+                                              label: const Text('Live location'),
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    }),
+                                    const SizedBox(height: 8),
                                     SizedBox(
                                       width: double.infinity,
                                       child: FilledButton.icon(
