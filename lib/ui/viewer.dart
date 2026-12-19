@@ -438,7 +438,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                               key: const ValueKey('waiting'),
                               connected: s.connected,
                               camera: _cameraMode,
-                              cameraError: _cameraMode ? s.cameraError : null,
+                              cameraError: s.cameraError,
                             ),
                     ),
                   ),
@@ -989,11 +989,11 @@ class _WaitingOverlay extends StatelessWidget {
     super.key,
     required this.connected,
     required this.camera,
-    this.cameraError,
+    required this.cameraError,
   });
   final ValueListenable<bool> connected;
   final bool camera;
-  final ValueListenable<String?>? cameraError;
+  final ValueListenable<String?> cameraError;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -1003,7 +1003,7 @@ class _WaitingOverlay extends StatelessWidget {
         child: ValueListenableBuilder<bool>(
           valueListenable: connected,
           builder: (_, isConnected, __) => ValueListenableBuilder<String?>(
-            valueListenable: cameraError ?? ValueNotifier<String?>(null),
+            valueListenable: cameraError,
             builder: (_, error, __) {
               final failed = camera && error != null;
               return Column(
