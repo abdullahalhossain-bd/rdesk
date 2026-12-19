@@ -189,10 +189,10 @@ class ActiveSessionPage extends StatelessWidget {
                           ),
                         ),
                       ),
-                    if (host != null)
+                    if (session.caps.contains('audio'))
                       RDeskPanel(
                         child: ValueListenableBuilder<bool>(
-                          valueListenable: host.voiceEnabled,
+                          valueListenable: session.voiceEnabled,
                           builder: (context, enabled, _) => Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -214,7 +214,7 @@ class ActiveSessionPage extends StatelessWidget {
                                 child: FilledButton.tonalIcon(
                                   onPressed: () async {
                                     try {
-                                      await host.setVoiceEnabled(!enabled);
+                                      await session.setVoiceEnabled(!enabled);
                                     } catch (error) {
                                       if (context.mounted) {
                                         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Microphone unavailable: $error')));
