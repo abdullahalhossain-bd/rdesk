@@ -22,6 +22,8 @@ class RDeskProjectionService : Service() {
         private val startTimeout = Runnable {
             val callback = pendingStart
             pendingStart = null
+            screenSharing = false
+            if (!locationSharing && !microphoneSharing) running?.stopSelf()
             callback?.invoke("Android did not start the screen-sharing foreground service in time")
         }
 
