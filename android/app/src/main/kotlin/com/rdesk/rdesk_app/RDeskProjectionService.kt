@@ -15,7 +15,9 @@ class RDeskProjectionService : Service() {
         private const val NOTIFICATION_ID = 4201
         private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         @Volatile private var pendingStart: ((String?) -> Unit)? = null
+        @Volatile private var screenSharing = false
         @Volatile private var locationSharing = false
+        @Volatile private var microphoneSharing = false
         @Volatile private var running: RDeskProjectionService? = null
         private val startTimeout = Runnable {
             val callback = pendingStart
@@ -25,6 +27,7 @@ class RDeskProjectionService : Service() {
 
         fun start(context: android.content.Context, callback: (String?) -> Unit) {
             pendingStart = callback
+            screenSharing = true
             mainHandler.removeCallbacks(startTimeout)
             mainHandler.postDelayed(startTimeout, 7000)
             try {
@@ -32,6 +35,7 @@ class RDeskProjectionService : Service() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
                 else context.startService(intent)
             } catch (error: Exception) {
+                screenSharing = false
                 mainHandler.removeCallbacks(startTimeout)
                 pendingStart = null
                 callback(error.message ?: error.javaClass.simpleName)
@@ -40,7 +44,24 @@ class RDeskProjectionService : Service() {
 
         fun setLocationSharing(context: android.content.Context, enabled: Boolean) {
             locationSharing = enabled
-            mainHandler.post { running?.refreshNotification() }
+            mainHandler.post {
+                running?.refreshNotification()
+                if (!screenSharing && !locationSharing && !microphoneSharing) running?.stopSelf()
+            }
+        }
+
+        fun setMicrophoneSharing(context: android.content.Context, enabled: Boolean) {
+            microphoneSharing = enabled
+            if (enabled && running == null) {
+                val intent = Intent(context, RDeskProjectionService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
+                else context.startService(intent)
+            } else {
+                mainHandler.post {
+                    running?.refreshNotification()
+                    if (!screenSharing && !locationSharing && !microphoneSharing) running?.stopSelf()
+                }
+            }
         }
     }
 
@@ -49,9 +70,9 @@ class RDeskProjectionService : Service() {
         running = this
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                CHANNEL_ID, "Screen and location sharing", NotificationManager.IMPORTANCE_LOW
+                CHANNEL_ID, "RDesk active sharing", NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Shown while RDesk shares this device's screen or live location"
+                description = "Shown while RDesk shares screen, location or microphone audio"
                 setShowBadge(false)
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -59,7 +80,10 @@ class RDeskProjectionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (pendingStart == null) { stopSelf(startId); return START_NOT_STICKY }
+        if (pendingStart == null && !screenSharing && !locationSharing && !microphoneSharing) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         refreshNotification()
         mainHandler.removeCallbacks(startTimeout)
         val callback = pendingStart
@@ -69,12 +93,22 @@ class RDeskProjectionService : Service() {
     }
 
     private fun refreshNotification() {
+        val active = buildList {
+            if (screenSharing) add("screen")
+            if (locationSharing) add("live location")
+            if (microphoneSharing) add("microphone")
+        }
+        val detail = when {
+            active.isEmpty() -> "RDesk session is active"
+            active.size == 1 -> "RDesk is sharing your " + active.first()
+            else -> "RDesk is sharing your " + active.dropLast(1).joinToString() + " and " + active.last()
+        }
         val notification: Notification =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Notification.Builder(this, CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.ic_menu_view)
-                    .setContentTitle(if (locationSharing) "RDesk screen and location sharing" else "RDesk screen sharing")
-                    .setContentText(if (locationSharing) "Your screen and live GPS location are shared with an approved device" else "Your screen is being shared with an approved device")
+                    .setContentTitle("RDesk active session")
+                    .setContentText(detail)
                     .setOngoing(true)
                     .setCategory(Notification.CATEGORY_SERVICE)
                     .build()
@@ -82,24 +116,36 @@ class RDeskProjectionService : Service() {
                 @Suppress("DEPRECATION")
                 Notification.Builder(this)
                     .setSmallIcon(android.R.drawable.ic_menu_view)
-                    .setContentTitle(if (locationSharing) "RDesk screen and location sharing" else "RDesk screen sharing")
-                    .setContentText(if (locationSharing) "Your screen and live GPS location are shared with an approved device" else "Your screen is being shared with an approved device")
+                    .setContentTitle("RDesk active session")
+                    .setContentText(detail)
                     .setOngoing(true)
                     .build()
             }
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-                    (if (locationSharing) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
+            var type = 0
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && screenSharing) {
+                type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && locationSharing) {
+                type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && microphoneSharing) {
+                type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && type != 0) {
                 startForeground(NOTIFICATION_ID, notification, type)
-            } else startForeground(NOTIFICATION_ID, notification)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
         } catch (error: Exception) {
             android.util.Log.e("RDesk", "Could not update sharing notification", error)
         }
     }
 
     override fun onDestroy() {
+        screenSharing = false
         locationSharing = false
+        microphoneSharing = false
         running = null
         super.onDestroy()
     }
