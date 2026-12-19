@@ -67,6 +67,8 @@ class _DevicesPageState extends State<DevicesPage> {
       'view': 'View screen',
       'control': 'Control device',
       'camera': 'Camera',
+      'location': 'Live location',
+      'audio': 'Voice communication',
       'files': 'File transfer',
       'clipboard': 'Clipboard',
     };
@@ -131,6 +133,39 @@ class _DevicesPageState extends State<DevicesPage> {
         name: deviceName,
       );
     }
+  }
+
+  Future<void> _showDeviceActions(BuildContext context, AppState state, Peer peer) async {
+    final grant = state.trustedDeviceFor(peer.id, peer.pub);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(grant?.name ?? 'Paired device'),
+        content: Text('Device ID: ${formatId(peer.id)}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close')),
+          if (grant?.caps.contains('location') == true)
+            TextButton(onPressed: () {
+              Navigator.pop(dialogContext);
+              state.connectTo(peer.id, const ['location']);
+            }, child: const Text('Live location')),
+          if (grant?.caps.contains('audio') == true)
+            TextButton(onPressed: () {
+              Navigator.pop(dialogContext);
+              state.connectTo(peer.id, const ['audio']);
+            }, child: const Text('Voice communication')),
+          if (grant?.caps.contains('camera') == true)
+            TextButton(onPressed: () {
+              Navigator.pop(dialogContext);
+              state.connectTo(peer.id, const ['camera']);
+            }, child: const Text('Camera')),
+          FilledButton(onPressed: () {
+            Navigator.pop(dialogContext);
+            state.connectTo(peer.id, const ['view', 'control']);
+          }, child: const Text('Remote screen')),
+        ],
+      ),
+    );
   }
 
   String _lastConnectedLabel(int timestamp) {
@@ -316,7 +351,10 @@ class _DevicesPageState extends State<DevicesPage> {
                                         ),
                                         const SizedBox(width: 12),
                                         Expanded(
-                                          child: Column(
+                                          child: InkWell(
+                                            onTap: () => _showDeviceActions(context, state, state.paired[i]),
+                                            borderRadius: BorderRadius.circular(8),
+                                            child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
                                               Text(
@@ -340,6 +378,7 @@ class _DevicesPageState extends State<DevicesPage> {
                                                   style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
                                                 ),
                                             ],
+                                            ),
                                           ),
                                         ),
                                         PopupMenuButton<String>(
@@ -365,6 +404,33 @@ class _DevicesPageState extends State<DevicesPage> {
                                       ],
                                     ),
                                     const SizedBox(height: 12),
+                                    Builder(builder: (context) {
+                                      final grant = state.trustedDeviceFor(state.paired[i].id, state.paired[i].pub);
+                                      return Row(
+                                        children: [
+                                          Expanded(
+                                            child: OutlinedButton.icon(
+                                              onPressed: canConnect && grant?.caps.contains('camera') == true
+                                                  ? () => state.connectTo(state.paired[i].id, const ['camera'])
+                                                  : null,
+                                              icon: const Icon(Icons.videocam_outlined),
+                                              label: const Text('Camera'),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: OutlinedButton.icon(
+                                              onPressed: canConnect && grant?.caps.contains('location') == true
+                                                  ? () => state.connectTo(state.paired[i].id, const ['location'])
+                                                  : null,
+                                              icon: const Icon(Icons.location_on_outlined),
+                                              label: const Text('Live location'),
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    }),
+                                    const SizedBox(height: 8),
                                     SizedBox(
                                       width: double.infinity,
                                       child: FilledButton.icon(

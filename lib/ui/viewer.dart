@@ -79,6 +79,11 @@ class _ViewerScreenState extends State<ViewerScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _s.caps.contains('location') && !_s.caps.contains('view') && !_s.caps.contains('camera')) {
+        _showLiveLocation();
+      }
+    });
     _cameraMode = !_s.caps.contains('view') && _s.caps.contains('camera');
     _hintTimer = Timer(const Duration(seconds: 4), () {
       if (mounted) setState(() => _hintVisible = false);
@@ -283,7 +288,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                 );
               },
             ),
-          if (compact && (s.caps.contains('view') || s.caps.contains('control') || s.caps.contains('files')))
+          if (compact && (s.caps.contains('view') || s.caps.contains('control') || s.caps.contains('files') || s.caps.contains('audio') || s.caps.contains('location')))
             PopupMenuButton<String>(
               tooltip: 'Session tools',
               onSelected: (action) {
@@ -300,7 +305,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                 }
               },
               itemBuilder: (context) => [
-                if (s.caps.contains('view'))
+                if (s.caps.contains('audio'))
                   PopupMenuItem(
                     value: 'voice',
                     child: Row(children: [
@@ -309,7 +314,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                       Text(s.voiceEnabled.value ? 'Mute microphone' : 'Enable microphone'),
                     ]),
                   ),
-                if (s.caps.contains('control'))
+                if (s.caps.contains('location'))
                   const PopupMenuItem(
                     value: 'location',
                     child: Row(children: [
@@ -331,7 +336,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
               icon: const Icon(Icons.more_horiz_rounded, color: _Ui.muted),
             )
           else ...[
-            if (s.caps.contains('view'))
+            if (s.caps.contains('audio'))
               ValueListenableBuilder<bool>(
                 valueListenable: s.voiceEnabled,
                 builder: (_, enabled, __) => IconButton(
@@ -340,7 +345,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                   icon: Icon(enabled ? Icons.mic_rounded : Icons.mic_off_rounded, color: enabled ? _Ui.accent : _Ui.muted, size: 21),
                 ),
               ),
-            if (s.caps.contains('control'))
+            if (s.caps.contains('location'))
               IconButton(
                 tooltip: 'View live location',
                 onPressed: _showLiveLocation,
@@ -1141,7 +1146,8 @@ class _LiveLocationDialog extends StatelessWidget {
               return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 _LiveLocationMap(location: fix),
                 const SizedBox(height: 10),
-                Text('Accuracy ±${fix.accuracy.round()} m', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(fix.lastKnown ? 'Last known location' : 'Current location', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text('Accuracy ±${fix.accuracy.round()} m', style: const TextStyle(fontSize: 12)),
                 Text('${fix.latitude.toStringAsFixed(6)}, ${fix.longitude.toStringAsFixed(6)}', style: const TextStyle(fontSize: 12)),
                 Text('Updated ${TimeOfDay.fromDateTime(updated).format(context)}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
               ]);
