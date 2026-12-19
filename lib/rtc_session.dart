@@ -371,7 +371,7 @@ class HostSession extends RtcSession {
     }
     await setRemote(m['sdp'] as String, 'offer');
     final audioTransceiver = (await pc!.getTransceivers())
-        .where((transceiver) => transceiver.receiver.track.kind == 'audio')
+        .where((transceiver) => transceiver.receiver.track?.kind == 'audio')
         .firstOrNull;
     _voiceSender = audioTransceiver?.sender;
     if (_screenStream != null) {
