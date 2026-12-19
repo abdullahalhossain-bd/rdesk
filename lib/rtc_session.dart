@@ -238,11 +238,15 @@ class HostSession extends RtcSession {
 
   void _publishCameraStatus() {
     if (!caps.contains('camera') || ctl?.state != RTCDataChannelState.RTCDataChannelOpen) return;
-    ctl!.send(RTCDataChannelMessage(jsonEncode({
-      'k': 'cameraStatus',
-      'state': _cameraState,
-      if (_cameraFailure != null) 'message': _cameraFailure,
-    })));
+    try {
+      ctl!.send(RTCDataChannelMessage(jsonEncode({
+        'k': 'cameraStatus',
+        'state': _cameraState,
+        if (_cameraFailure != null) 'message': _cameraFailure,
+      })));
+    } catch (e) {
+      debugPrint('RDesk camera status delivery failed: $e');
+    }
   }
 
   Future<void> startLocationSharing() async {
@@ -361,7 +365,12 @@ class HostSession extends RtcSession {
           }
           for (final track in _cameraCapture!.getVideoTracks()) {
             await _cameraStream!.addTrack(track);
-            track.onEnded = () => cameraReady.value = false;
+            track.onEnded = () {
+              cameraReady.value = false;
+              _cameraState = 'stopped';
+              _cameraFailure = 'Camera stream ended on the remote device.';
+              _publishCameraStatus();
+            };
           }
           cameraReady.value = _cameraStream!.getVideoTracks().isNotEmpty;
           if (!cameraReady.value) throw StateError('Camera did not provide a video track');
