@@ -12,7 +12,7 @@ class MorePage extends StatelessWidget {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(title)),
+          appBar: AppBar(title: const Text('RDesk')),
           body: SafeArea(child: page),
         ),
       ),
