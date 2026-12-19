@@ -112,7 +112,9 @@ abstract class RtcSession {
   Future<void> setVoiceEnabled(bool enabled) async {
     if (!caps.contains('audio')) throw StateError('This session does not include voice communication');
     if (ended || enabled == voiceEnabled.value) return;
-    if (enabled && (pc == null || !connected.value)) throw StateError('Wait until the secure media connection is ready');
+    if (enabled && (pc == null || !connected.value || _voiceSender == null)) {
+      throw StateError('Wait until the secure two-way audio connection is ready');
+    }
     if (!enabled) {
       await _stopVoice();
       return;
@@ -151,7 +153,6 @@ abstract class RtcSession {
     voiceEnabled.value = false;
     // Muting the local microphone must not mute incoming peer audio.
     try { await _voiceSender?.replaceTrack(null); } catch (_) {}
-    _voiceSender = null;
     final capture = _voiceCapture;
     _voiceCapture = null;
     for (final track in capture?.getTracks() ?? <MediaStreamTrack>[]) {
@@ -526,7 +527,7 @@ class ViewerSession extends RtcSession {
         if (ended) return;
         if (e.track.kind == 'audio') {
           _remoteAudioTrack = e.track;
-          e.track.enabled = voiceEnabled.value;
+          e.track.enabled = true;
           return;
         }
         if (e.track.kind != 'video') return;
