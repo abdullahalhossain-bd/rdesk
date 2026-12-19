@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../protocol.dart';
+import '../live_location.dart';
 import '../rtc_session.dart';
 
 /// Viewer workspace: remote screen (primary), optional floating camera window,
@@ -120,6 +121,23 @@ class _ViewerScreenState extends State<ViewerScreen> {
       });
 
   void _hideCameraWindow() => setState(() => _showCameraWindow = false);
+
+  Future<void> _showLiveLocation() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _LiveLocationDialog(location: _s.remoteLocation),
+    );
+  }
+
+  Future<void> _toggleVoice(bool enabled) async {
+    try {
+      await _s.setVoiceEnabled(enabled);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Microphone unavailable: $error')),
+      );
+    }
+  }
 
   void _sendPoint(String kind, Offset local, Size box) {
     final n = _norm(local, box);
@@ -263,6 +281,21 @@ class _ViewerScreenState extends State<ViewerScreen> {
                   onPressed: _toggleSource,
                 );
               },
+            ),
+          if (s.caps.contains('view'))
+            ValueListenableBuilder<bool>(
+              valueListenable: s.voiceEnabled,
+              builder: (_, enabled, __) => IconButton(
+                tooltip: enabled ? 'Turn microphone off' : 'Enable microphone',
+                onPressed: () => _toggleVoice(!enabled),
+                icon: Icon(enabled ? Icons.mic : Icons.mic_off, color: enabled ? _Ui.accent : _Ui.muted, size: 21),
+              ),
+            ),
+          if (s.caps.contains('control'))
+            IconButton(
+              tooltip: 'View live location',
+              onPressed: _showLiveLocation,
+              icon: const Icon(Icons.location_on_outlined, color: _Ui.muted, size: 21),
             ),
           if (s.caps.contains('files'))
             IconButton(
@@ -1024,4 +1057,114 @@ class _TypeTextDialogState extends State<_TypeTextDialog> {
           ),
         ],
       );
+}
+
+
+class _LiveLocationDialog extends StatelessWidget {
+  const _LiveLocationDialog({required this.location});
+  final ValueListenable<LiveLocation?> location;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Live device location'),
+        content: SizedBox(
+          width: 420,
+          child: ValueListenableBuilder<LiveLocation?>(
+            valueListenable: location,
+            builder: (_, fix, __) {
+              if (fix == null) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 28),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.location_searching, size: 34),
+                    SizedBox(height: 12),
+                    Text('Waiting for the device owner to share location.'),
+                  ]),
+                );
+              }
+              final updated = DateTime.fromMillisecondsSinceEpoch(fix.timestamp).toLocal();
+              return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _LiveLocationMap(location: fix),
+                const SizedBox(height: 10),
+                Text('Accuracy ±${fix.accuracy.round()} m', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text('${fix.latitude.toStringAsFixed(6)}, ${fix.longitude.toStringAsFixed(6)}', style: const TextStyle(fontSize: 12)),
+                Text('Updated ${TimeOfDay.fromDateTime(updated).format(context)}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+              ]);
+            },
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close'))],
+      );
+}
+
+class _LiveLocationMap extends StatelessWidget {
+  const _LiveLocationMap({required this.location});
+  final LiveLocation location;
+
+  @override
+  Widget build(BuildContext context) {
+    const zoom = 15, tileSize = 256.0;
+    final scale = math.pow(2.0, zoom);
+    final lat = location.latitude.clamp(-85.05112878, 85.05112878) * math.pi / 180;
+    final worldX = (location.longitude + 180) / 360 * scale;
+    final worldY = (1 - math.log(math.tan(lat) + 1 / math.cos(lat)) / math.pi) / 2 * scale;
+    final tileX = worldX.floor(), tileY = worldY.floor();
+    final px = (worldX - tileX) * tileSize, py = (worldY - tileY) * tileSize;
+    final centerX = tileSize + px, centerY = tileSize + py;
+    return SizedBox(
+      height: 250,
+      width: double.infinity,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: LayoutBuilder(builder: (context, constraints) {
+          final dx = constraints.maxWidth / 2 - centerX;
+          final dy = 125 - centerY;
+          return Stack(children: [
+            Positioned.fill(child: ColoredBox(color: Colors.black12)),
+            Center(
+              child: Transform.translate(
+                offset: Offset(dx, dy),
+                child: SizedBox(
+                  width: 768,
+                  height: 768,
+                  child: Stack(children: [
+                    for (var x = -1; x <= 1; x++)
+                      for (var y = -1; y <= 1; y++)
+                        Positioned(
+                          left: (x + 1) * tileSize,
+                          top: (y + 1) * tileSize,
+                          width: tileSize,
+                          height: tileSize,
+                          child: Image.network(
+                            'https://tile.openstreetmap.org/$zoom/${tileX + x}/${tileY + y}.png',
+                            fit: BoxFit.cover,
+                            headers: const {'User-Agent': 'RDesk/0.1.0'},
+                            errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFFE8E5DD)),
+                          ),
+                        ),
+                    Positioned(
+                      left: centerX - 15,
+                      top: centerY - 34,
+                      child: const Icon(Icons.location_on, color: Color(0xFFD84343), size: 34),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+            const Positioned(
+              right: 6,
+              bottom: 5,
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: Colors.white70, borderRadius: BorderRadius.all(Radius.circular(4))),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                  child: Text('© OpenStreetMap contributors', style: TextStyle(color: Colors.black87, fontSize: 9)),
+                ),
+              ),
+            ),
+          ]);
+        }),
+      ),
+    );
+  }
 }
