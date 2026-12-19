@@ -591,10 +591,16 @@ class AppState extends ChangeNotifier {
     }
     final approved = [...caps.toSet()];
     if (!isValidCapabilities(approved)) {
-      _notices.add('Choose valid permissions (screen or camera is required)');
+      _notices.add('Choose at least one supported permission');
       return;
     }
     try {
+      final permissionsGranted = await Native.requestTrustedPermissions(approved);
+      if (!permissionsGranted) {
+        _notices.add('Camera or location permission was not granted. Trust was not enabled.');
+        notifyListeners();
+        return;
+      }
       final signature = await identity.sign(trustGrantMessage(
         identity.deviceId, identity.pub, peer.id, peer.pub, approved,
       ));
