@@ -231,7 +231,7 @@ class HostSession extends RtcSession {
 
   Future<void> startLocationSharing() async {
     if (ended || !caps.contains('location')) throw StateError('This session does not include live location access');
-    if (!connected.value || ctl?.state != RTCDataChannelState.RTCDataChannelOpen) throw StateError('Wait until the secure data channel is ready');
+    if (ctl?.state != RTCDataChannelState.RTCDataChannelOpen) throw StateError('Wait until the secure data channel is ready');
     if (locationSharing.value) return;
     _locationSub = Native.locationUpdates.listen((data) {
       final fix = LiveLocation.fromJson(data);
