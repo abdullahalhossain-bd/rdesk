@@ -17,7 +17,6 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final _id = TextEditingController();
-  final _code = TextEditingController();
   final _caps = <String>{'view', 'control'};
 
   static const _capsInfo = {
@@ -31,7 +30,6 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _id.dispose();
-    _code.dispose();
     super.dispose();
   }
 
@@ -75,23 +73,7 @@ class _HomePageState extends State<HomePage> {
                     _quickStats(state),
                     if (state.host != null || state.viewer != null) _activeCard(state),
                     if (state.host?.caps.contains('camera') == true) _cameraCard(state),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final connect = _connectCard(state, online);
-                        final pair = _pairCard(state, online);
-                        if (constraints.maxWidth < 768) {
-                          return Column(children: [connect, pair]);
-                        }
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: connect),
-                            const SizedBox(width: 14),
-                            Expanded(child: pair),
-                          ],
-                        );
-                      },
-                    ),
+                    _connectCard(state, online),
                   ],
                 ),
               ),
@@ -330,71 +312,12 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(height: 9),
             Text(
-              'Pairing is optional. A one-time connection still requires the other device to approve each request.',
+              'A one-time connection does not require pairing. Pair from Devices to save a trusted device for future sessions; the device owner still approves access.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.45),
             ),
           ],
         ),
       );
 
-  Widget _pairCard(AppState state, bool online) => RDeskPanel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const RDeskSectionTitle('Pair a trusted device'),
-            Text('Pair only devices you recognize. Both devices verify the same authentication code.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            if (state.pairCode != null) ...[
-              const SizedBox(height: 13),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: .55),
-                  borderRadius: BorderRadius.circular(RDeskTokens.radiusMedium),
-                  border: Border.all(color: Theme.of(context).colorScheme.primary.withValues(alpha: .3)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('PAIRING CODE', style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-                    const SizedBox(height: 6),
-                    SelectableText(state.pairCode!, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 2.5)),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 13),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: online ? state.startPairOffer : null,
-                icon: const Icon(Icons.qr_code_2_rounded),
-                label: const Text('Generate pairing code'),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _code,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Code from the other device',
-                prefixIcon: Icon(Icons.password_rounded),
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonal(
-                onPressed: online
-                    ? () {
-                        FocusScope.of(context).unfocus();
-                        state.claimPair(_id.text, _code.text);
-                      }
-                    : null,
-                child: const Text('Verify and pair'),
-              ),
-            ),
-          ],
-        ),
-      );
+
 }
