@@ -1,14 +1,30 @@
 package com.rdesk.rdesk_app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Looper
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var locationSink: EventChannel.EventSink? = null
+    private var locationListener: LocationListener? = null
+    private var pendingLocationResult: MethodChannel.Result? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, "rdesk/location")
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { locationSink = events }
+                override fun onCancel(arguments: Any?) { locationSink = null }
+            })
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rdesk/native").setMethodCallHandler { call, result ->
             val svc = RdAccessibilityService.instance
             fun f(k: String) = call.argument<Double>(k)!!.toFloat()
@@ -20,15 +36,18 @@ class MainActivity : FlutterActivity() {
                 }
                 "startProjectionService" -> {
                     RDeskProjectionService.start(this) { error ->
-                        if (error == null) {
-                            result.success(null)
-                        } else {
-                            result.error("projection_service_start_failed", error, null)
-                        }
+                        if (error == null) result.success(null)
+                        else result.error("projection_service_start_failed", error, null)
                     }
                 }
                 "stopProjectionService" -> {
+                    stopLocationUpdates()
                     stopService(Intent(this, RDeskProjectionService::class.java))
+                    result.success(null)
+                }
+                "startLocationSharing" -> startLocationSharing(result)
+                "stopLocationSharing" -> {
+                    stopLocationUpdates()
                     result.success(null)
                 }
                 "setControlEnabled" -> {
@@ -44,4 +63,83 @@ class MainActivity : FlutterActivity() {
             }
         }
     }
+
+    private fun startLocationSharing(result: MethodChannel.Result) {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            if (pendingLocationResult != null) {
+                result.error("location_request_pending", "A location permission request is already pending", null)
+                return
+            }
+            pendingLocationResult = result
+            requestPermissions(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                LOCATION_PERMISSION_REQUEST
+            )
+            return
+        }
+        beginLocationUpdates(result)
+    }
+
+    private fun beginLocationUpdates(result: MethodChannel.Result) {
+        try {
+            val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+            val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+                .filter { manager.isProviderEnabled(it) }
+            if (providers.isEmpty()) {
+                result.error("location_unavailable", "Enable device location services and try again", null)
+                return
+            }
+            stopLocationUpdates()
+            val listener = LocationListener { location: Location ->
+                locationSink?.success(mapOf(
+                    "k" to "location",
+                    "lat" to location.latitude,
+                    "lon" to location.longitude,
+                    "accuracy" to location.accuracy.toDouble(),
+                    "timestamp" to location.time
+                ))
+            }
+            locationListener = listener
+            providers.forEach { provider ->
+                manager.requestLocationUpdates(provider, 5000L, 5f, listener, Looper.getMainLooper())
+            }
+            RDeskProjectionService.setLocationSharing(this, true)
+            result.success(null)
+        } catch (error: SecurityException) {
+            stopLocationUpdates()
+            result.error("location_permission_denied", error.message, null)
+        } catch (error: Exception) {
+            stopLocationUpdates()
+            result.error("location_start_failed", error.message ?: error.javaClass.simpleName, null)
+        }
+    }
+
+    private fun stopLocationUpdates() {
+        val listener = locationListener
+        if (listener != null) {
+            try {
+                (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(listener)
+            } catch (_: Exception) {}
+        }
+        locationListener = null
+        RDeskProjectionService.setLocationSharing(this, false)
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != LOCATION_PERMISSION_REQUEST) return
+        val result = pendingLocationResult ?: return
+        pendingLocationResult = null
+        if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) beginLocationUpdates(result)
+        else result.error("location_permission_denied", "Location permission was not granted", null)
+    }
+
+    override fun onDestroy() {
+        stopLocationUpdates()
+        super.onDestroy()
+    }
+
+    companion object { private const val LOCATION_PERMISSION_REQUEST = 4202 }
 }
