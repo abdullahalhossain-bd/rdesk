@@ -9,6 +9,7 @@ import 'ui/home.dart';
 import 'ui/active_session.dart';
 import 'ui/other.dart';
 import 'ui/devices.dart';
+import 'ui/more.dart';
 import 'ui/rdesk_ui.dart';
 
 ThemeData _rdeskTheme(Brightness brightness) {
