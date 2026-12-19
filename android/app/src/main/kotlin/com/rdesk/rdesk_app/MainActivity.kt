@@ -125,7 +125,8 @@ class MainActivity : FlutterActivity() {
     private fun startLocationSharing(result: MethodChannel.Result) {
         // Permission prompts are only shown during the explicit trusted-device setup.
         // A later OS revocation must never trigger another prompt from a session.
-        if (!trustedPermissionsGranted(io.flutter.plugin.common.MethodCall("trustedPermissionsGranted", mapOf("location" to true)))) {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             result.error("location_permission_missing", "Location permission was revoked. Re-enable it in Android Settings.", null)
             return
         }
