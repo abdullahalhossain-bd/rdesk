@@ -90,7 +90,7 @@ class RDeskProjectionService : Service() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-                    if (locationSharing) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
+                    (if (locationSharing) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
                 startForeground(NOTIFICATION_ID, notification, type)
             } else startForeground(NOTIFICATION_ID, notification)
         } catch (error: Exception) {
