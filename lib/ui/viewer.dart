@@ -288,6 +288,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
               builder: (_, enabled, __) => IconButton(
                 tooltip: enabled ? 'Turn microphone off' : 'Enable microphone',
                 onPressed: () => _toggleVoice(!enabled),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+                visualDensity: VisualDensity.compact,
                 icon: Icon(enabled ? Icons.mic : Icons.mic_off, color: enabled ? _Ui.accent : _Ui.muted, size: 21),
               ),
             ),
@@ -295,6 +298,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
             IconButton(
               tooltip: 'View live location',
               onPressed: _showLiveLocation,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+              visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.location_on_outlined, color: _Ui.muted, size: 21),
             ),
           if (s.caps.contains('files'))
@@ -1068,7 +1074,7 @@ class _LiveLocationDialog extends StatelessWidget {
   Widget build(BuildContext context) => AlertDialog(
         title: const Text('Live device location'),
         content: SizedBox(
-          width: 420,
+          width: math.min(MediaQuery.sizeOf(context).width * .82, 420),
           child: ValueListenableBuilder<LiveLocation?>(
             valueListenable: location,
             builder: (_, fix, __) {
@@ -1117,7 +1123,7 @@ class _LiveLocationMap extends StatelessWidget {
       width: double.infinity,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
-        child: LayoutBuilder(builder: (context, constraints) {
+        child: LayoutBuilder(builder: (context, _) {
           final dx = 384 - centerX;
           final dy = 384 - centerY;
           return Stack(children: [
