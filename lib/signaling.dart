@@ -231,6 +231,12 @@ class SignalingClient {
     } catch (_) {}
   }
 
+  void requestTrustStatus(String peerId, String peerPub) => send({
+    't': 'trust.status',
+    'peerId': peerId,
+    'peerPub': peerPub,
+  });
+
   void pairOffer() => send({'t': 'pair.offer'});
 
   void pairClaim(String to, String code) =>
