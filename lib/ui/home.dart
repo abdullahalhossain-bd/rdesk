@@ -158,13 +158,29 @@ class _HomePageState extends State<HomePage> {
     ];
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
-      child: Row(
-        children: [
-          for (var i = 0; i < stats.length; i++) ...[
-            if (i > 0) const SizedBox(width: 10),
-            Expanded(child: stats[i]),
-          ],
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 480) {
+            final itemWidth = (constraints.maxWidth - 10) / 2;
+            return Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                SizedBox(width: itemWidth, child: stats[0]),
+                SizedBox(width: itemWidth, child: stats[1]),
+                SizedBox(width: constraints.maxWidth, child: stats[2]),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              for (var i = 0; i < stats.length; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(child: stats[i]),
+              ],
+            ],
+          );
+        },
       ),
     );
   }
