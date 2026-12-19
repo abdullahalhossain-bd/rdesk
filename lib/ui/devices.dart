@@ -161,7 +161,7 @@ class DevicesPage extends StatelessWidget {
                                       child: FilledButton.icon(
                                         onPressed: canConnect ? () => state.connectTo(state.paired[i].id, const ['view', 'control']) : null,
                                         icon: const Icon(Icons.cast_connected_rounded),
-                                        label: const Text('Request screen & control access'),
+                                        label: const Text('Request screen & control'),
                                       ),
                                     ),
                                   ],
