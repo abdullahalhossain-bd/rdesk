@@ -827,6 +827,7 @@ class AppState extends ChangeNotifier {
         cameraConsents.removeWhere((key) => key.startsWith('${message['peer']}:'));
         trustedDevices.removeWhere((key, value) => value.peer.id == message['peer']);
         _pendingTrustGrants.removeWhere((key, value) => value.peer.id == message['peer']);
+        _pendingTrustRevocations.removeWhere((key, value) => value.id == message['peer']);
         unawaited(_persist());
 
       case 'trust.granted':
@@ -887,6 +888,7 @@ class AppState extends ChangeNotifier {
         final pairedPeer = paired.any((p) => p.id == id && p.pub == pub);
         final localGrant = trustedDevices[_peerConsentKey(id, pub)];
         final unattended = message['unattended'] == true &&
+            pairedPeer &&
             localGrant != null &&
             isCapabilitySubset(requestedCaps, localGrant.caps);
         incoming = IncomingRequest(
