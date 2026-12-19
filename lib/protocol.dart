@@ -6,7 +6,7 @@ import 'package:cryptography/cryptography.dart';
 
 typedef Json = Map<String, dynamic>;
 
-const capNames = ['view', 'control', 'files', 'clipboard', 'camera'];
+const capNames = ['view', 'control', 'files', 'clipboard', 'camera', 'location'];
 
 String b64u(List<int> b) => base64Url.encode(b).replaceAll('=', '');
 List<int> unb64u(String s) => base64Url.decode(base64Url.normalize(s));
@@ -37,12 +37,13 @@ bool isValidDeviceIdentity(Object? id, Object? pub) {
 }
 
 /// Validates session capabilities before they reach the UI or RTC layer.
-bool isValidCapabilities(Object? value, {bool requireVideo = true}) {
+bool isValidCapabilities(Object? value, {bool requireVideo = false}) {
   if (value is! List || value.isEmpty ||
       value.any((cap) => cap is! String || !capNames.contains(cap))) return false;
   final caps = value.cast<String>();
   if (caps.toSet().length != caps.length) return false;
   if (requireVideo && !caps.contains('view') && !caps.contains('camera')) return false;
+  if (!caps.contains('view') && !caps.contains('camera') && !caps.contains('location')) return false;
   if (caps.contains('control') && !caps.contains('view')) return false;
   return true;
 }
