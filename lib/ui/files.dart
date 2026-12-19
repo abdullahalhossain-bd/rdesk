@@ -13,11 +13,11 @@ class FilesPage extends StatefulWidget {
 }
 
 class _FilesPageState extends State<FilesPage> {
-  late Future<List<FileSystemEntity>> _list = _load();
+  late Future<List<File>> _list = _load();
 
-  Future<List<FileSystemEntity>> _load() async {
-    final files = await (await receivedDir()).list().toList();
-    files.sort((a, b) => b.statSync().modified.compareTo(a.statSync().modified));
+  Future<List<File>> _load() async {
+    final files = (await (await receivedDir()).list().toList()).whereType<File>().toList();
+    files.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
     return files;
   }
 
@@ -93,7 +93,7 @@ class _FilesPageState extends State<FilesPage> {
                     icon: const Icon(Icons.refresh_rounded),
                   ),
                 ),
-                FutureBuilder<List<FileSystemEntity>>(
+                FutureBuilder<List<File>>(
                   future: _list,
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
@@ -128,7 +128,7 @@ class _FilesPageState extends State<FilesPage> {
                       );
                     }
 
-                    final items = (snapshot.data ?? []).whereType<File>().toList();
+                    final items = snapshot.data ?? const <File>[];
                     if (items.isEmpty) {
                       return const RDeskEmptyState(
                         icon: Icons.folder_open_rounded,
