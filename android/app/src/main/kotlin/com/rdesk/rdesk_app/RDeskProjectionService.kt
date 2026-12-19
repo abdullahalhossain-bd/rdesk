@@ -54,8 +54,13 @@ class RDeskProjectionService : Service() {
             microphoneSharing = enabled
             if (enabled && running == null) {
                 val intent = Intent(context, RDeskProjectionService::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
-                else context.startService(intent)
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
+                    else context.startService(intent)
+                } catch (error: Exception) {
+                    microphoneSharing = false
+                    throw error
+                }
             } else {
                 mainHandler.post {
                     running?.refreshNotification()
