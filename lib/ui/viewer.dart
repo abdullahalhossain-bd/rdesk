@@ -283,7 +283,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                 );
               },
             ),
-          if (compact)
+          if (compact && (s.caps.contains('view') || s.caps.contains('control') || s.caps.contains('files')))
             PopupMenuButton<String>(
               tooltip: 'Session tools',
               onSelected: (action) {
