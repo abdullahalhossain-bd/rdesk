@@ -7,6 +7,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Looper
+import android.os.Bundle
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -99,14 +100,22 @@ class MainActivity : FlutterActivity() {
                 return
             }
             stopLocationUpdates()
-            val listener = LocationListener { location: Location ->
-                locationSink?.success(mapOf(
-                    "k" to "location",
-                    "lat" to location.latitude,
-                    "lon" to location.longitude,
-                    "accuracy" to location.accuracy.toDouble(),
-                    "timestamp" to location.time
-                ))
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    locationSink?.success(mapOf(
+                        "k" to "location",
+                        "lat" to location.latitude,
+                        "lon" to location.longitude,
+                        "accuracy" to location.accuracy.toDouble(),
+                        "timestamp" to location.time
+                    ))
+                }
+
+                @Deprecated("Deprecated in Android API")
+                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+
+                override fun onProviderEnabled(provider: String) {}
+                override fun onProviderDisabled(provider: String) {}
             }
             locationListener = listener
             providers.forEach { provider ->
