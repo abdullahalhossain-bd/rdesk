@@ -697,6 +697,7 @@ class AppState extends ChangeNotifier {
   Future<void> removePaired(Peer p) async {
     await revokeUnattended(p);
     paired.removeWhere((x) => x.id == p.id && x.pub == p.pub);
+    remoteTrustGrants.remove(_peerConsentKey(p.id, p.pub));
     cameraConsents.remove(_peerConsentKey(p.id, p.pub));
     sig?.send({'t': 'pair.remove', 'peer': p.id});
     _log('Removed paired device ${p.id}');
@@ -840,9 +841,11 @@ class AppState extends ChangeNotifier {
 
         if (prompt != null && prompt.peerId == id && isValidDeviceIdentity(id, prompt.peerPub)) {
           paired.removeWhere((p) => p.id == id);
-          paired.add(Peer(id, prompt.peerPub));
+          final peer = Peer(id, prompt.peerPub);
+          paired.add(peer);
 
           pairPrompt = null;
+          refreshRemoteTrust(peer);
 
           _log('Paired with $id');
           unawaited(_persist());
@@ -864,6 +867,7 @@ class AppState extends ChangeNotifier {
         paired.removeWhere((p) => p.id == message['peer']);
         cameraConsents.removeWhere((key) => key.startsWith('${message['peer']}:'));
         trustedDevices.removeWhere((key, value) => value.peer.id == message['peer']);
+        remoteTrustGrants.removeWhere((key, value) => key.startsWith('${message['peer']}:'));
         _pendingTrustGrants.removeWhere((key, value) => value.peer.id == message['peer']);
         _pendingTrustRevocations.removeWhere((key, value) => value.id == message['peer']);
         unawaited(_persist());
