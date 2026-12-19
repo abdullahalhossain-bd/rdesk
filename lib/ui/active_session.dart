@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../protocol.dart';
 import 'rdesk_ui.dart';
 
 class ActiveSessionPage extends StatelessWidget {

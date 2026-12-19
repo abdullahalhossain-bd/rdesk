@@ -838,6 +838,8 @@ class AppState extends ChangeNotifier {
           final key = _peerConsentKey(peerId, peerPub);
           final pending = _pendingTrustGrants.remove(key);
           if (pending != null &&
+              caps.length == pending.caps.length &&
+              isCapabilitySubset(List<String>.from(caps), pending.caps) &&
               paired.any((p) => p.id == peerId && p.pub == peerPub)) {
             trustedDevices[key] = TrustedDevice(
               peer: pending.peer,
@@ -1049,7 +1051,13 @@ class AppState extends ChangeNotifier {
         'too_many_requests' =>
           'Too many attempts, wait a minute',
         'bad_caps' =>
-          'Select at least one permission',
+          'Select valid permissions',
+        'bad_trust' =>
+          'The trusted-device request is invalid',
+        'trust_revoked' =>
+          'Unattended access was revoked',
+        'bad_signature' =>
+          'Security verification failed',
         _ => 'Error: $code',
       };
 
