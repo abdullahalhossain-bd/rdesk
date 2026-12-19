@@ -50,6 +50,14 @@ class MainActivity : FlutterActivity() {
                     stopLocationUpdates()
                     result.success(null)
                 }
+                "setMicrophoneSharing" -> {
+                    try {
+                        RDeskProjectionService.setMicrophoneSharing(this, call.argument<Boolean>("enabled") == true)
+                        result.success(null)
+                    } catch (error: Exception) {
+                        result.error("microphone_service_failed", error.message, null)
+                    }
+                }
                 "setControlEnabled" -> {
                     RdAccessibilityService.controlAllowed = call.argument<Boolean>("v") == true
                     result.success(null)
