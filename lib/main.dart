@@ -49,9 +49,9 @@ ThemeData _rdeskTheme(Brightness brightness) {
   ).copyWith(
     displayLarge: base.textTheme.displayLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -1.5),
     headlineLarge: base.textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -1.1),
-    headlineMedium: base.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w750, letterSpacing: -.8),
-    headlineSmall: base.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w750, letterSpacing: -.6),
-    titleLarge: base.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w750, letterSpacing: -.25),
+    headlineMedium: base.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -.8),
+    headlineSmall: base.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -.6),
+    titleLarge: base.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -.25),
     titleMedium: base.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
     bodyLarge: base.textTheme.bodyLarge?.copyWith(height: 1.45),
     bodyMedium: base.textTheme.bodyMedium?.copyWith(height: 1.45),
@@ -99,7 +99,7 @@ ThemeData _rdeskTheme(Brightness brightness) {
         padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 12),
         side: BorderSide(color: outline),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w650),
+        textStyle: const TextStyle(fontWeight: FontWeight.w600),
         tapTargetSize: MaterialTapTargetSize.padded,
       ),
     ),
@@ -107,7 +107,7 @@ ThemeData _rdeskTheme(Brightness brightness) {
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w650),
+        textStyle: const TextStyle(fontWeight: FontWeight.w600),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
@@ -124,7 +124,7 @@ ThemeData _rdeskTheme(Brightness brightness) {
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
         fontSize: 11,
-        fontWeight: states.contains(WidgetState.selected) ? FontWeight.w750 : FontWeight.w500,
+        fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
         color: states.contains(WidgetState.selected) ? scheme.primary : scheme.onSurfaceVariant,
       )),
       iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
