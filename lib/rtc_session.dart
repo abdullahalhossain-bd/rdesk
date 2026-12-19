@@ -230,7 +230,7 @@ class HostSession extends RtcSession {
   bool get _controlOn => caps.contains('control');
 
   Future<void> startLocationSharing() async {
-    if (ended || !_controlOn) throw StateError('Live location is available only during an approved control session');
+    if (ended || !caps.contains('location')) throw StateError('This session does not include live location access');
     if (!connected.value || ctl?.state != RTCDataChannelState.RTCDataChannelOpen) throw StateError('Wait until the secure data channel is ready');
     if (locationSharing.value) return;
     _locationSub = Native.locationUpdates.listen((data) {
@@ -271,6 +271,13 @@ class HostSession extends RtcSession {
         if (ch.label == 'ctl') {
           ctl = ch;
           ch.onMessage = _onCtl;
+          ch.onDataChannelState = (state) {
+            if (state == RTCDataChannelState.RTCDataChannelOpen && caps.contains('location') && !locationSharing.value) {
+              unawaited(startLocationSharing().catchError((error) {
+                debugPrint('RDesk live location startup failed: $error');
+              }));
+            }
+          };
         } else if (ch.label == 'file') {
           files = FileTransfer(ch, allowed: caps.contains('files'));
         }
@@ -340,7 +347,7 @@ class HostSession extends RtcSession {
           cameraReady.value = false;
         }
       }
-      if (!screenReady.value && !cameraReady.value) {
+      if (!screenReady.value && !cameraReady.value && !caps.contains('location')) {
         throw StateError('No requested video source could be started');
       }
       if (_controlOn) {
