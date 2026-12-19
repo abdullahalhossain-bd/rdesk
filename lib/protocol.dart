@@ -6,7 +6,7 @@ import 'package:cryptography/cryptography.dart';
 
 typedef Json = Map<String, dynamic>;
 
-const capNames = ['view', 'control', 'files', 'clipboard', 'camera', 'location'];
+const capNames = ['view', 'control', 'files', 'clipboard', 'camera', 'location', 'audio'];
 
 String b64u(List<int> b) => base64Url.encode(b).replaceAll('=', '');
 List<int> unb64u(String s) => base64Url.decode(base64Url.normalize(s));
@@ -43,7 +43,7 @@ bool isValidCapabilities(Object? value, {bool requireVideo = false}) {
   final caps = value.cast<String>();
   if (caps.toSet().length != caps.length) return false;
   if (requireVideo && !caps.contains('view') && !caps.contains('camera')) return false;
-  if (!caps.contains('view') && !caps.contains('camera') && !caps.contains('location')) return false;
+  if (!caps.contains('view') && !caps.contains('camera') && !caps.contains('location') && !caps.contains('audio')) return false;
   if (caps.contains('control') && !caps.contains('view')) return false;
   return true;
 }
