@@ -219,7 +219,7 @@ class MainActivity : FlutterActivity() {
             result.success(cameraOk && locationOk && audioOk)
             return
         }
-kotlin remove second permission result handler    }
+    }
 
     override fun onDestroy() {
         stopLocationUpdates()
