@@ -13,7 +13,7 @@ class Native {
 
   static Future<bool> requestTrustedPermissions(List<String> caps) async {
     if (!_ok) return true;
-    return await _ch.invokeMethod<bool>('requestTrustedPermissions', {'camera': caps.contains('camera'), 'location': caps.contains('location')}) ?? false;
+    return await _ch.invokeMethod<bool>('requestTrustedPermissions', {'camera': caps.contains('camera'), 'location': caps.contains('location'), 'audio': caps.contains('audio')}) ?? false;
   }
 
   static Future<void> startLocationSharing() async {
