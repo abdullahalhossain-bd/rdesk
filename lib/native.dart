@@ -19,6 +19,10 @@ class Native {
   static Future<void> stopLocationSharing() async {
     if (_ok) await _ch.invokeMethod('stopLocationSharing');
   }
+
+  static Future<void> setMicrophoneSharing(bool enabled) async {
+    if (_ok) await _ch.invokeMethod('setMicrophoneSharing', {'enabled': enabled});
+  }
   static bool get _ok => Platform.isAndroid;
 
   static Future<bool> accessibilityEnabled() async =>
