@@ -446,8 +446,7 @@ class HostSession extends RtcSession {
   @override
   Future<void> onClose() async {
     if (!_ready.isCompleted) _ready.complete();
-    await stopLocationSharing();
-    locationSharing.dispose();
+    try { await stopLocationSharing(); } finally { locationSharing.dispose(); }
     _rateTimer?.cancel();
     captureReady.value = false;
     screenReady.value = false;
