@@ -3,10 +3,6 @@ package com.rdesk.rdesk_app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
-import android.os.Looper
 import android.os.Bundle
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
@@ -15,8 +11,6 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-    private var locationSink: EventChannel.EventSink? = null
-    private var locationListener: LocationListener? = null
     private var pendingTrustedPermissionResult: MethodChannel.Result? = null
     private var pendingTrustedCamera = false
     private var pendingTrustedLocation = false
@@ -26,8 +20,8 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "rdesk/location")
             .setStreamHandler(object : EventChannel.StreamHandler {
-                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { locationSink = events }
-                override fun onCancel(arguments: Any?) { locationSink = null }
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { RDeskProjectionService.setLocationSink(events) }
+                override fun onCancel(arguments: Any?) { RDeskProjectionService.setLocationSink(null) }
             })
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rdesk/native").setMethodCallHandler { call, result ->
             val svc = RdAccessibilityService.instance
@@ -45,7 +39,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "stopProjectionService" -> {
-                    stopLocationUpdates()
+                    RDeskProjectionService.setLocationSharing(this, false)
                     stopService(Intent(this, RDeskProjectionService::class.java))
                     result.success(null)
                 }
@@ -53,8 +47,10 @@ class MainActivity : FlutterActivity() {
                 "trustedPermissionsGranted" -> result.success(trustedPermissionsGranted(call))
                 "startLocationSharing" -> startLocationSharing(result)
                 "stopLocationSharing" -> {
-                    stopLocationUpdates()
-                    result.success(null)
+                    RDeskProjectionService.setLocationSharing(this, false) { error ->
+                        if (error == null) result.success(null)
+                        else result.error("location_stop_failed", error, null)
+                    }
                 }
                 "setMicrophoneSharing" -> {
                     try {
@@ -130,74 +126,10 @@ class MainActivity : FlutterActivity() {
             result.error("location_permission_missing", "Location permission was revoked. Re-enable it in Android Settings.", null)
             return
         }
-        beginLocationUpdates(result)
-    }
-
-    private fun beginLocationUpdates(result: MethodChannel.Result) {
-        try {
-            val manager = getSystemService(LOCATION_SERVICE) as LocationManager
-            val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-                .filter { manager.isProviderEnabled(it) }
-            if (providers.isEmpty()) {
-                result.error("location_unavailable", "Enable device location services and try again", null)
-                return
-            }
-            stopLocationUpdates()
-            val listener = object : LocationListener {
-                override fun onLocationChanged(location: Location) {
-                    locationSink?.success(mapOf(
-                        "k" to "location",
-                        "lat" to location.latitude,
-                        "lon" to location.longitude,
-                        "accuracy" to location.accuracy.toDouble(),
-                        "timestamp" to location.time
-                    ))
-                }
-
-                @Deprecated("Deprecated in Android API")
-                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-
-                override fun onProviderEnabled(provider: String) {}
-                override fun onProviderDisabled(provider: String) {}
-            }
-            locationListener = listener
-            // Emit the best cached fix immediately; fresh fixes follow through the same stream.
-            val lastKnown = providers.mapNotNull { provider ->
-                try { manager.getLastKnownLocation(provider) } catch (_: SecurityException) { null }
-            }.maxByOrNull { it.time }
-            if (lastKnown != null) {
-                locationSink?.success(mapOf(
-                    "k" to "location",
-                    "lat" to lastKnown.latitude,
-                    "lon" to lastKnown.longitude,
-                    "accuracy" to lastKnown.accuracy.toDouble(),
-                    "timestamp" to lastKnown.time,
-                    "lastKnown" to true
-                ))
-            }
-            providers.forEach { provider ->
-                manager.requestLocationUpdates(provider, 5000L, 5f, listener, Looper.getMainLooper())
-            }
-            RDeskProjectionService.setLocationSharing(this, true)
-            result.success(null)
-        } catch (error: SecurityException) {
-            stopLocationUpdates()
-            result.error("location_permission_denied", error.message, null)
-        } catch (error: Exception) {
-            stopLocationUpdates()
-            result.error("location_start_failed", error.message ?: error.javaClass.simpleName, null)
+        RDeskProjectionService.setLocationSharing(this, true) { error ->
+            if (error == null) result.success(null)
+            else result.error("location_start_failed", error, null)
         }
-    }
-
-    private fun stopLocationUpdates() {
-        val listener = locationListener
-        if (listener != null) {
-            try {
-                (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(listener)
-            } catch (_: Exception) {}
-        }
-        locationListener = null
-        RDeskProjectionService.setLocationSharing(this, false)
     }
 
     @Deprecated("Deprecated in Android API")
@@ -222,7 +154,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        stopLocationUpdates()
+        // Location tracking belongs to the foreground service, not the Activity lifecycle.
         super.onDestroy()
     }
 
