@@ -25,8 +25,8 @@ implementation is maintained in `android/`.
 - Ed25519 device identity and signed signaling authentication.
 - Pairing with a six-digit Short Authentication String (SAS).
 - Host-approved, per-session capabilities.
-- WebRTC screen sharing, optional camera stream, and Android Accessibility
-  based remote input.
+- WebRTC screen sharing, optional camera stream, two-way opt-in microphone audio, and Android Accessibility based remote input.
+- Host-approved live GPS sharing over the encrypted WebRTC data channel, with a persistent Android sharing notification.
 - SHA-256 verified file transfer over an encrypted WebRTC data channel.
 - Hash-chained security audit events.
 
@@ -37,7 +37,9 @@ guaranteed.
 
 ## Platform limitations
 
-- Android shows system consent and privacy indicators for protected capture.
+- Android shows system consent and privacy indicators for protected capture, microphone use and location access.
+- Live location is Android-only; the owner starts and stops it explicitly. Map tiles are fetched from OpenStreetMap and require internet access and attribution.
+- Voice uses the existing WebRTC peer connection and does not require a paid voice API. TURN is still needed for reliable media connectivity across restrictive NATs.
 - Remote control requires the user to enable RDesk Accessibility.
 - Clipboard synchronization and Windows host/viewer support are not implemented.
 - Camera-only/background operation needs validation against Android camera
