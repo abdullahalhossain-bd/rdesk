@@ -597,7 +597,7 @@ class AppState extends ChangeNotifier {
     try {
       final permissionsGranted = await Native.requestTrustedPermissions(approved);
       if (!permissionsGranted) {
-        _notices.add('Camera or location permission was not granted. Trust was not enabled.');
+        _notices.add('Camera, microphone or location permission was not granted. Trust was not enabled.');
         notifyListeners();
         return;
       }
