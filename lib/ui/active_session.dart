@@ -35,6 +35,42 @@ class ActiveSessionPage extends StatelessWidget {
         ]),
       )),
 
+      if (host?.caps.contains('control') == true) RDeskPanel(child: ValueListenableBuilder<bool>(
+        valueListenable: host!.locationSharing,
+        builder: (_, sharing, __) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          RDeskSectionTitle('Live location', trailing: RDeskStatusBadge(label: sharing ? 'SHARING' : 'OFF', color: sharing ? const Color(0xFF55D6A5) : const Color(0xFFE6B65C))),
+          Text(sharing ? 'Your live GPS location is being shared with the controller. Stop it at any time.' : 'Share your live GPS location with the controller during this approved session.'),
+          const SizedBox(height: 12),
+          SizedBox(width: double.infinity, child: FilledButton.icon(
+            onPressed: () async {
+              try {
+                if (sharing) { await host.stopLocationSharing(); }
+                else { await host.startLocationSharing(); }
+              } catch (error) {
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Location sharing failed: $error')));
+              }
+            },
+            icon: Icon(sharing ? Icons.location_off : Icons.location_on),
+            label: Text(sharing ? 'Stop location sharing' : 'Share live location'),
+          )),
+        ]),
+      )),
+      if (host != null) RDeskPanel(child: ValueListenableBuilder<bool>(
+        valueListenable: host!.voiceEnabled,
+        builder: (_, enabled, __) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          RDeskSectionTitle('Voice communication', trailing: RDeskStatusBadge(label: enabled ? 'MIC ON' : 'MIC OFF', color: enabled ? const Color(0xFFE17878) : const Color(0xFFE6B65C))),
+          const Text('Enable your microphone to talk with the controller. The microphone stays off until you turn it on.'),
+          const SizedBox(height: 12),
+          SizedBox(width: double.infinity, child: FilledButton.icon(
+            onPressed: () async {
+              try { await host.setVoiceEnabled(!enabled); }
+              catch (error) { if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Microphone unavailable: $error'))); }
+            },
+            icon: Icon(enabled ? Icons.mic_off : Icons.mic),
+            label: Text(enabled ? 'Turn microphone off' : 'Enable microphone'),
+          )),
+        ]),
+      )),
       RDeskPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const RDeskSectionTitle('File transfer'),
         if (session.files == null) const Text('File channel is not ready yet.') else ValueListenableBuilder<String>(valueListenable: session.files!.status, builder: (_, status, __) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
