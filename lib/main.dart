@@ -8,74 +8,166 @@ import 'ui/files.dart';
 import 'ui/home.dart';
 import 'ui/active_session.dart';
 import 'ui/other.dart';
+import 'ui/devices.dart';
+import 'ui/rdesk_ui.dart';
 
 ThemeData _rdeskTheme(Brightness brightness) {
-  const accent = Color(0xFF55D6A5);
+  const mint = RDeskTokens.accent;
+  const ink = Color(0xFF07140F);
   final dark = brightness == Brightness.dark;
-  final scheme = ColorScheme.fromSeed(
-    seedColor: accent,
+  final base = ThemeData(brightness: brightness, useMaterial3: true);
+  final seeded = ColorScheme.fromSeed(
+    seedColor: mint,
     brightness: brightness,
-    surface: dark ? const Color(0xFF101817) : const Color(0xFFF5F8F7),
+    surface: dark ? const Color(0xFF121B19) : const Color(0xFFFFFFFF),
   );
-  final outline = dark ? const Color(0xFF293633) : const Color(0xFFDCE6E2);
-  return ThemeData(
-    useMaterial3: true,
-    brightness: brightness,
+  final scheme = seeded.copyWith(
+    primary: dark ? mint : const Color(0xFF176B4F),
+    onPrimary: dark ? ink : Colors.white,
+    secondary: dark ? const Color(0xFF9BBEB0) : const Color(0xFF426C5C),
+    onSecondary: dark ? ink : Colors.white,
+    surface: dark ? const Color(0xFF121B19) : const Color(0xFFFFFFFF),
+    onSurface: dark ? const Color(0xFFF1F6F3) : const Color(0xFF17211D),
+    onSurfaceVariant: dark ? const Color(0xFFAFBDB6) : const Color(0xFF53635B),
+    outline: dark ? const Color(0xFF35443D) : const Color(0xFFC8D4CD),
+    outlineVariant: dark ? const Color(0xFF2A3933) : const Color(0xFFDFE7E2),
+    error: dark ? const Color(0xFFE17878) : const Color(0xFFB4232F),
+    primaryContainer: dark ? const Color(0xFF173B2F) : const Color(0xFFDDF5E9),
+    onPrimaryContainer: dark ? const Color(0xFFC7F7E2) : const Color(0xFF0C402C),
+    surfaceContainerLowest: dark ? const Color(0xFF0D1412) : const Color(0xFFFFFFFF),
+    surfaceContainerLow: dark ? const Color(0xFF121B19) : const Color(0xFFF7FAF8),
+    surfaceContainer: dark ? const Color(0xFF17211E) : const Color(0xFFEFF4F1),
+    surfaceContainerHigh: dark ? const Color(0xFF1D2924) : const Color(0xFFE7EFEB),
+    surfaceContainerHighest: dark ? const Color(0xFF26332D) : const Color(0xFFDFE8E3),
+  );
+  final outline = scheme.outlineVariant;
+  final textTheme = base.textTheme.apply(
+    bodyColor: scheme.onSurface,
+    displayColor: scheme.onSurface,
+    fontFamily: 'Roboto',
+  ).copyWith(
+    displayLarge: base.textTheme.displayLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -1.5),
+    headlineLarge: base.textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -1.1),
+    headlineMedium: base.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w750, letterSpacing: -.8),
+    headlineSmall: base.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w750, letterSpacing: -.6),
+    titleLarge: base.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w750, letterSpacing: -.25),
+    titleMedium: base.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+    bodyLarge: base.textTheme.bodyLarge?.copyWith(height: 1.45),
+    bodyMedium: base.textTheme.bodyMedium?.copyWith(height: 1.45),
+    labelLarge: base.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+  );
+
+  return base.copyWith(
     colorScheme: scheme,
-    scaffoldBackgroundColor: dark ? const Color(0xFF0A1110) : const Color(0xFFF3F7F5),
+    textTheme: textTheme,
+    scaffoldBackgroundColor: dark ? RDeskTokens.background : const Color(0xFFF3F7F5),
+    canvasColor: dark ? RDeskTokens.background : const Color(0xFFF3F7F5),
+    visualDensity: VisualDensity.standard,
     appBarTheme: AppBarTheme(
-      backgroundColor: dark ? const Color(0xFF0A1110) : const Color(0xFFF3F7F5),
+      backgroundColor: dark ? RDeskTokens.background : const Color(0xFFF3F7F5),
       foregroundColor: scheme.onSurface,
       elevation: 0,
       centerTitle: false,
       surfaceTintColor: Colors.transparent,
+      titleTextStyle: textTheme.titleLarge,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: dark ? const Color(0xFF17221F) : const Color(0xFFEDF3F0),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide(color: outline)),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide(color: outline)),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: accent, width: 1.5)),
+      fillColor: scheme.surfaceContainerHigh,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      labelStyle: TextStyle(color: scheme.onSurfaceVariant),
+      hintStyle: TextStyle(color: scheme.onSurfaceVariant.withValues(alpha: .82)),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: outline)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: outline)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: scheme.primary, width: 1.6)),
+      errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: scheme.error)),
+      focusedErrorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: scheme.error, width: 1.6)),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 50),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        tapTargetSize: MaterialTapTargetSize.padded,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(0, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+        padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 12),
         side: BorderSide(color: outline),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w650),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w650),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        foregroundColor: scheme.onSurfaceVariant,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       height: 72,
-      backgroundColor: dark ? const Color(0xFF101817) : Colors.white,
-      indicatorColor: accent.withValues(alpha: dark ? .16 : .13),
+      backgroundColor: scheme.surface,
+      indicatorColor: scheme.primary.withValues(alpha: dark ? .17 : .13),
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
         fontSize: 11,
-        fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+        fontWeight: states.contains(WidgetState.selected) ? FontWeight.w750 : FontWeight.w500,
+        color: states.contains(WidgetState.selected) ? scheme.primary : scheme.onSurfaceVariant,
       )),
       iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
         size: 22,
-        color: states.contains(WidgetState.selected) ? accent : scheme.onSurfaceVariant,
+        color: states.contains(WidgetState.selected) ? scheme.primary : scheme.onSurfaceVariant,
       )),
+    ),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: scheme.surface,
+      indicatorColor: scheme.primary.withValues(alpha: dark ? .17 : .13),
+      minWidth: 80,
+      groupAlignment: -.82,
+      selectedIconTheme: IconThemeData(color: scheme.primary, size: 23),
+      unselectedIconTheme: IconThemeData(color: scheme.onSurfaceVariant, size: 22),
+      selectedLabelTextStyle: TextStyle(color: scheme.primary, fontSize: 11, fontWeight: FontWeight.w700),
+      unselectedLabelTextStyle: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, fontWeight: FontWeight.w500),
+    ),
+    listTileTheme: ListTileThemeData(
+      iconColor: scheme.onSurfaceVariant,
+      textColor: scheme.onSurface,
+      minVerticalPadding: 8,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     dividerTheme: DividerThemeData(color: outline, thickness: 1, space: 1),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
+      backgroundColor: scheme.surfaceContainerHigh,
+      contentTextStyle: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.w500),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: scheme.surfaceContainer,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      titleTextStyle: textTheme.titleLarge,
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: scheme.surfaceContainer,
+      modalBackgroundColor: scheme.surfaceContainer,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
     ),
   );
 }
-
 
 Future<void> main() async {
   AppState? state;
@@ -160,47 +252,91 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final s = widget.state;
     final pages = [
       HomePage(state: s),
+      DevicesPage(state: s, onPairDevice: () => setState(() => _i = 0)),
       ActiveSessionPage(state: s),
       const FilesPage(),
-      RecentsPage(state: s),
-      SecurityPage(state: s),
-      SettingsPage(state: s),
+      MorePage(state: s),
     ];
+
     return ListenableBuilder(
       listenable: s,
-      builder: (_, __) => Scaffold(
-        body: SafeArea(child: LayoutBuilder(builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 760;
-        final page = AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: KeyedSubtree(key: ValueKey(_i), child: pages[_i]));
-        if (!wide) return page;
-        return Row(children: [
-          NavigationRail(selectedIndex: _i, onDestinationSelected: (i) => setState(() => _i = i), labelType: NavigationRailLabelType.all,
-            leading: const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Icon(Icons.desktop_windows_rounded, color: Color(0xFF55D6A5), size: 28)),
-            destinations: const [
-              NavigationRailDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard_rounded), label: Text('Home')),
-              NavigationRailDestination(icon: Icon(Icons.monitor_heart_outlined), selectedIcon: Icon(Icons.monitor_heart_rounded), label: Text('Session')),
-              NavigationRailDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder_rounded), label: Text('Files')),
-              NavigationRailDestination(icon: Icon(Icons.history_rounded), label: Text('Recent')),
-              NavigationRailDestination(icon: Icon(Icons.shield_outlined), selectedIcon: Icon(Icons.shield_rounded), label: Text('Security')),
-              NavigationRailDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: Text('Settings')),
-            ]),
-          const VerticalDivider(width: 1),
-          Expanded(child: page),
-        ]);
-      })),
-      bottomNavigationBar: MediaQuery.sizeOf(context).width >= 760 ? null : NavigationBar(
-        selectedIndex: _i,
-        onDestinationSelected: (i) => setState(() => _i = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.monitor_heart_outlined), label: 'Session'),
-          NavigationDestination(icon: Icon(Icons.folder_outlined), label: 'Files'),
-          NavigationDestination(icon: Icon(Icons.history_rounded), label: 'Recent'),
-          NavigationDestination(icon: Icon(Icons.shield_outlined), label: 'Security'),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
-        ],
-      ),
-      ),
+      builder: (context, _) {
+        final wide = MediaQuery.sizeOf(context).width >= 760;
+        final reduceMotion = MediaQuery.of(context).disableAnimations;
+        final page = AnimatedSwitcher(
+          duration: reduceMotion ? Duration.zero : RDeskTokens.motionStandard,
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(begin: const Offset(0, .012), end: Offset.zero).animate(animation),
+              child: child,
+            ),
+          ),
+          child: KeyedSubtree(key: ValueKey(_i), child: pages[_i]),
+        );
+
+        return Scaffold(
+          body: SafeArea(
+            child: wide
+                ? Row(
+                    children: [
+                      SizedBox(
+                        width: 88,
+                        child: Column(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 18),
+                              child: Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.primary.withValues(alpha: .13),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Icon(Icons.desktop_windows_rounded, color: Theme.of(context).colorScheme.primary, size: 23),
+                              ),
+                            ),
+                            Expanded(
+                              child: NavigationRail(
+                                selectedIndex: _i,
+                                onDestinationSelected: (index) => setState(() => _i = index),
+                                labelType: NavigationRailLabelType.all,
+                                destinations: const [
+                                  NavigationRailDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard_rounded), label: Text('Home')),
+                                  NavigationRailDestination(icon: Icon(Icons.devices_outlined), selectedIcon: Icon(Icons.devices_rounded), label: Text('Devices')),
+                                  NavigationRailDestination(icon: Icon(Icons.monitor_heart_outlined), selectedIcon: Icon(Icons.monitor_heart_rounded), label: Text('Session')),
+                                  NavigationRailDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder_rounded), label: Text('Files')),
+                                  NavigationRailDestination(icon: Icon(Icons.grid_view_rounded), selectedIcon: Icon(Icons.grid_view_rounded), label: Text('More')),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                        ),
+                      ),
+                      VerticalDivider(width: 1, color: Theme.of(context).colorScheme.outlineVariant),
+                      Expanded(child: page),
+                    ],
+                  )
+                : page,
+          ),
+          bottomNavigationBar: wide
+              ? null
+              : NavigationBar(
+                  selectedIndex: _i,
+                  onDestinationSelected: (index) => setState(() => _i = index),
+                  destinations: const [
+                    NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard_rounded), label: 'Home'),
+                    NavigationDestination(icon: Icon(Icons.devices_outlined), selectedIcon: Icon(Icons.devices_rounded), label: 'Devices'),
+                    NavigationDestination(icon: Icon(Icons.monitor_heart_outlined), selectedIcon: Icon(Icons.monitor_heart_rounded), label: 'Session'),
+                    NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder_rounded), label: 'Files'),
+                    NavigationDestination(icon: Icon(Icons.grid_view_rounded), selectedIcon: Icon(Icons.grid_view_rounded), label: 'More'),
+                  ],
+                ),
+        );
+      },
     );
   }
 }
