@@ -87,7 +87,7 @@ class RDeskPageHeader extends StatelessWidget {
     );
 
     return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 22),
+      padding: const EdgeInsets.only(top: RDeskTokens.space2, bottom: RDeskTokens.space6),
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (trailing == null) return heading;
@@ -119,8 +119,8 @@ class RDeskPanel extends StatelessWidget {
   const RDeskPanel({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(18),
-    this.margin = const EdgeInsets.only(bottom: 14),
+    this.padding = const EdgeInsets.all(RDeskTokens.space4),
+    this.margin = const EdgeInsets.only(bottom: RDeskTokens.space3),
     this.accent = false,
   });
 
@@ -205,7 +205,7 @@ class RDeskSectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 13),
+        padding: const EdgeInsets.only(bottom: RDeskTokens.space3),
         child: Row(
           children: [
             Expanded(
@@ -244,7 +244,7 @@ class RDeskEmptyState extends StatelessWidget {
       container: true,
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 46),
+          padding: const EdgeInsets.symmetric(horizontal: RDeskTokens.space8, vertical: RDeskTokens.space8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
