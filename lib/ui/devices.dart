@@ -134,6 +134,34 @@ class _DevicesPageState extends State<DevicesPage> {
     }
   }
 
+  Future<void> _showDeviceActions(BuildContext context, AppState state, Peer peer) async {
+    final grant = state.trustedDeviceFor(peer.id, peer.pub);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(grant?.name ?? 'Paired device'),
+        content: Text('Device ID: ${formatId(peer.id)}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close')),
+          if (grant?.caps.contains('location') == true)
+            TextButton(onPressed: () {
+              Navigator.pop(dialogContext);
+              state.connectTo(peer.id, const ['location']);
+            }, child: const Text('Live location')),
+          if (grant?.caps.contains('camera') == true)
+            TextButton(onPressed: () {
+              Navigator.pop(dialogContext);
+              state.connectTo(peer.id, const ['camera']);
+            }, child: const Text('Camera')),
+          FilledButton(onPressed: () {
+            Navigator.pop(dialogContext);
+            state.connectTo(peer.id, const ['view', 'control']);
+          }, child: const Text('Remote screen')),
+        ],
+      ),
+    );
+  }
+
   String _lastConnectedLabel(int timestamp) {
     if (timestamp <= 0) return 'Never connected';
     final date = DateTime.fromMillisecondsSinceEpoch(timestamp).toLocal();
@@ -317,7 +345,10 @@ class _DevicesPageState extends State<DevicesPage> {
                                         ),
                                         const SizedBox(width: 12),
                                         Expanded(
-                                          child: Column(
+                                          child: InkWell(
+                                            onTap: () => _showDeviceActions(context, state, state.paired[i]),
+                                            borderRadius: BorderRadius.circular(8),
+                                            child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
                                               Text(
@@ -341,6 +372,7 @@ class _DevicesPageState extends State<DevicesPage> {
                                                   style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
                                                 ),
                                             ],
+                                            ),
                                           ),
                                         ),
                                         PopupMenuButton<String>(
