@@ -290,10 +290,13 @@ class _ViewerScreenState extends State<ViewerScreen> {
                 switch (action) {
                   case 'voice':
                     _toggleVoice(!_s.voiceEnabled.value);
+                    break;
                   case 'location':
                     _showLiveLocation();
+                    break;
                   case 'file':
                     _sendFile();
+                    break;
                 }
               },
               itemBuilder: (context) => [
