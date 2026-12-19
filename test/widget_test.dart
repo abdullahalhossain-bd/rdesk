@@ -40,6 +40,9 @@ void main() {
       ),
     );
 
-    expect(find.bySemanticsLabel('CONNECTED status'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((widget) => widget is Semantics && widget.properties.label == 'CONNECTED status'),
+      findsOneWidget,
+    );
   });
 }
