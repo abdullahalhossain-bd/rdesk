@@ -87,6 +87,18 @@ class TrustedDevice {
       );
 }
 
+class RemoteTrustGrant {
+  RemoteTrustGrant({
+    required this.caps,
+    required this.createdAt,
+    required this.lastConnectedAt,
+  });
+
+  final List<String> caps;
+  final int createdAt;
+  final int lastConnectedAt;
+}
+
 class IncomingRequest {
   IncomingRequest(
     this.sessionId,
@@ -130,12 +142,29 @@ class AppState extends ChangeNotifier {
   final paired = <Peer>[];
   final cameraConsents = <String>{};
   final trustedDevices = <String, TrustedDevice>{};
+  // Grants made by the remote peer to this device (the opposite direction).
+  final remoteTrustGrants = <String, RemoteTrustGrant>{};
   final _pendingTrustGrants = <String, TrustedDevice>{};
   final _pendingTrustRevocations = <String, Peer>{};
   Peer? activeUnattendedPeer;
 
   TrustedDevice? trustedDeviceFor(String id, String pub) =>
       trustedDevices[_peerConsentKey(id, pub)];
+
+  RemoteTrustGrant? remoteTrustFor(String id, String pub) =>
+      remoteTrustGrants[_peerConsentKey(id, pub)];
+
+  void refreshRemoteTrust(Peer peer) {
+    if (status != 'online' || sig == null ||
+        !paired.any((item) => item.id == peer.id && item.pub == peer.pub)) {
+      return;
+    }
+    try {
+      sig!.requestTrustStatus(peer.id, peer.pub);
+    } catch (error) {
+      _log('Could not refresh remote trust status: $error', deviceId: peer.id);
+    }
+  }
   final recents = <Recent>[];
   final audit = <AuditEvent>[];
   bool get auditIntegrityValid => AuditEvent.verify(audit);
@@ -419,6 +448,9 @@ class AppState extends ChangeNotifier {
 
       _log('Connected to signaling server (device ${client.deviceId})');
       unawaited(_flushPendingTrustRevocations());
+      for (final peer in paired) {
+        refreshRemoteTrust(peer);
+      }
     } catch (e) {
       if (!_disposed && generation == _connectionGeneration) {
         status = 'offline';
@@ -591,10 +623,16 @@ class AppState extends ChangeNotifier {
     }
     final approved = [...caps.toSet()];
     if (!isValidCapabilities(approved)) {
-      _notices.add('Choose valid permissions (screen or camera is required)');
+      _notices.add('Choose at least one supported permission');
       return;
     }
     try {
+      final permissionsGranted = await Native.requestTrustedPermissions(approved);
+      if (!permissionsGranted) {
+        _notices.add('Camera, microphone or location permission was not granted. Trust was not enabled.');
+        notifyListeners();
+        return;
+      }
       final signature = await identity.sign(trustGrantMessage(
         identity.deviceId, identity.pub, peer.id, peer.pub, approved,
       ));
@@ -659,6 +697,7 @@ class AppState extends ChangeNotifier {
   Future<void> removePaired(Peer p) async {
     await revokeUnattended(p);
     paired.removeWhere((x) => x.id == p.id && x.pub == p.pub);
+    remoteTrustGrants.remove(_peerConsentKey(p.id, p.pub));
     cameraConsents.remove(_peerConsentKey(p.id, p.pub));
     sig?.send({'t': 'pair.remove', 'peer': p.id});
     _log('Removed paired device ${p.id}');
@@ -802,9 +841,11 @@ class AppState extends ChangeNotifier {
 
         if (prompt != null && prompt.peerId == id && isValidDeviceIdentity(id, prompt.peerPub)) {
           paired.removeWhere((p) => p.id == id);
-          paired.add(Peer(id, prompt.peerPub));
+          final peer = Peer(id, prompt.peerPub);
+          paired.add(peer);
 
           pairPrompt = null;
+          refreshRemoteTrust(peer);
 
           _log('Paired with $id');
           unawaited(_persist());
@@ -826,6 +867,7 @@ class AppState extends ChangeNotifier {
         paired.removeWhere((p) => p.id == message['peer']);
         cameraConsents.removeWhere((key) => key.startsWith('${message['peer']}:'));
         trustedDevices.removeWhere((key, value) => value.peer.id == message['peer']);
+        remoteTrustGrants.removeWhere((key, value) => key.startsWith('${message['peer']}:'));
         _pendingTrustGrants.removeWhere((key, value) => value.peer.id == message['peer']);
         _pendingTrustRevocations.removeWhere((key, value) => value.id == message['peer']);
         unawaited(_persist());
@@ -856,15 +898,50 @@ class AppState extends ChangeNotifier {
           }
         }
 
+      case 'trust.status.result':
+        final peerId = message['peerId'];
+        final peerPub = message['peerPub'];
+        final granted = message['granted'] == true;
+        if (peerId is String && peerPub is String &&
+            isValidDeviceIdentity(peerId, peerPub) &&
+            paired.any((p) => p.id == peerId && p.pub == peerPub)) {
+          final key = _peerConsentKey(peerId, peerPub);
+          final caps = message['caps'];
+          if (granted && isValidCapabilities(caps)) {
+            remoteTrustGrants[key] = RemoteTrustGrant(
+              caps: List<String>.unmodifiable(List<String>.from(caps as List)),
+              createdAt: message['createdAt'] is int ? message['createdAt'] as int : 0,
+              lastConnectedAt: message['lastConnectedAt'] is int
+                  ? message['lastConnectedAt'] as int
+                  : 0,
+            );
+          } else {
+            remoteTrustGrants.remove(key);
+          }
+          notifyListeners();
+        }
+
+      case 'trust.status.changed':
+        final peerId = message['peerId'];
+        final peerPub = message['peerPub'];
+        if (peerId is String && peerPub is String &&
+            isValidDeviceIdentity(peerId, peerPub)) {
+          refreshRemoteTrust(Peer(peerId, peerPub));
+        }
+
       case 'trust.revoked':
         final peerId = message['peerId'];
         final peerPub = message['peerPub'];
         if (peerId is String && peerPub is String) {
           final key = _peerConsentKey(peerId, peerPub);
-          trustedDevices.remove(key);
-          _pendingTrustRevocations.remove(key);
+          // Our own revoke acknowledgement clears the pending delivery.
+          // A revoke initiated by the peer invalidates only their grant to us.
+          if (_pendingTrustRevocations.remove(key) == null) {
+            remoteTrustGrants.remove(key);
+          }
           _pendingTrustGrants.remove(key);
           unawaited(_persist());
+          notifyListeners();
         }
 
       case 'session.incoming':
