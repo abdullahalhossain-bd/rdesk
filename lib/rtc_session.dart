@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'file_transfer.dart';
 import 'native.dart';
+import 'live_location.dart';
 import 'protocol.dart';
 import 'signaling.dart';
 
@@ -44,10 +45,20 @@ abstract class RtcSession {
   final _pendingIce = <RTCIceCandidate>[];
   bool _remoteSet = false, ended = false;
   Timer? _statsTimer;
+  MediaStream? _voiceCapture;
+  RTCRtpSender? _voiceSender;
+  MediaStreamTrack? _remoteAudioTrack;
+  final voiceEnabled = ValueNotifier<bool>(false);
 
   Future<void> makePc(Json? turn) async {
     final p = await createPeerConnection(rtcConfig(turn));
     pc = p;
+    p.onTrack = (event) {
+      if (event.track.kind == 'audio') {
+        _remoteAudioTrack = event.track;
+        event.track.enabled = voiceEnabled.value;
+      }
+    };
     p.onIceCandidate = (c) {
       if (c.candidate != null) sig.sendIce(sessionId, c.candidate!, c.sdpMid, c.sdpMLineIndex);
     };
@@ -98,6 +109,51 @@ abstract class RtcSession {
 
   Future<void> onSdp(String kind, Json m);
 
+  Future<void> setVoiceEnabled(bool enabled) async {
+    if (ended || enabled == voiceEnabled.value) return;
+    if (!enabled) {
+      await _stopVoice();
+      return;
+    }
+    final capture = await navigator.mediaDevices.getUserMedia({
+      'audio': {'echoCancellation': true, 'noiseSuppression': true, 'autoGainControl': true},
+      'video': false,
+    });
+    if (ended) {
+      for (final track in capture.getTracks()) { try { await track.stop(); } catch (_) {} }
+      await capture.dispose();
+      return;
+    }
+    final track = capture.getAudioTracks().firstOrNull;
+    if (track == null) {
+      await capture.dispose();
+      throw StateError('No microphone audio track was created');
+    }
+    try {
+      _voiceSender = await pc!.addTrack(track, capture);
+      _voiceCapture = capture;
+      _remoteAudioTrack?.enabled = true;
+      voiceEnabled.value = true;
+    } catch (_) {
+      for (final item in capture.getTracks()) { try { await item.stop(); } catch (_) {} }
+      await capture.dispose();
+      rethrow;
+    }
+  }
+
+  Future<void> _stopVoice() async {
+    voiceEnabled.value = false;
+    if (_remoteAudioTrack != null) _remoteAudioTrack!.enabled = false;
+    try { await _voiceSender?.replaceTrack(null); } catch (_) {}
+    _voiceSender = null;
+    final capture = _voiceCapture;
+    _voiceCapture = null;
+    for (final track in capture?.getTracks() ?? <MediaStreamTrack>[]) {
+      try { await track.stop(); } catch (_) {}
+    }
+    try { await capture?.dispose(); } catch (_) {}
+  }
+
   Future<void> _pollStats() async {
     try {
       final reports = await pc?.getStats() ?? [];
@@ -127,6 +183,8 @@ abstract class RtcSession {
     }
 
     _statsTimer?.cancel();
+    await _stopVoice();
+    voiceEnabled.dispose();
     try {
       await _sub?.cancel();
     } catch (_) {}
@@ -158,10 +216,46 @@ class HostSession extends RtcSession {
   final screenReady = ValueNotifier<bool>(false);
   final cameraReady = ValueNotifier<bool>(false);
   final _ready = Completer<void>();
+  final locationSharing = ValueNotifier<bool>(false);
+  StreamSubscription<Map<String, dynamic>>? _locationSub;
   int _msgCount = 0;
   Timer? _rateTimer;
 
   bool get _controlOn => caps.contains('control');
+
+  Future<void> startLocationSharing() async {
+    if (ended || !_controlOn) throw StateError('Live location is available only during an approved control session');
+    if (locationSharing.value) return;
+    _locationSub = Native.locationUpdates.listen((data) {
+      final fix = LiveLocation.fromJson(data);
+      if (fix == null || ended || ctl?.state != RTCDataChannelState.RTCDataChannelOpen) return;
+      ctl!.send(RTCDataChannelMessage(jsonEncode(fix.toMessage())));
+    });
+    try {
+      await Native.startLocationSharing();
+      if (ended) {
+        await stopLocationSharing();
+        return;
+      }
+      locationSharing.value = true;
+    } catch (_) {
+      await _locationSub?.cancel();
+      _locationSub = null;
+      await Native.stopLocationSharing();
+      rethrow;
+    }
+  }
+
+  Future<void> stopLocationSharing() async {
+    final wasSharing = locationSharing.value;
+    locationSharing.value = false;
+    await _locationSub?.cancel();
+    _locationSub = null;
+    if (wasSharing && !ended && ctl?.state == RTCDataChannelState.RTCDataChannelOpen) {
+      ctl!.send(RTCDataChannelMessage(jsonEncode({'k': 'locationStopped'})));
+    }
+    await Native.stopLocationSharing();
+  }
 
   Future<void> start(Json? turn) async {
     try {
@@ -341,6 +435,8 @@ class HostSession extends RtcSession {
   @override
   Future<void> onClose() async {
     if (!_ready.isCompleted) _ready.complete();
+    await stopLocationSharing();
+    locationSharing.dispose();
     _rateTimer?.cancel();
     captureReady.value = false;
     screenReady.value = false;
@@ -384,6 +480,7 @@ class ViewerSession extends RtcSession {
   final hasVideoTrack = ValueNotifier<bool>(false);
   final hasScreenTrack = ValueNotifier<bool>(false);
   final hasCameraTrack = ValueNotifier<bool>(false);
+  final remoteLocation = ValueNotifier<LiveLocation?>(null);
 
   Future<void> start(Json? turn) async {
     try {
@@ -404,7 +501,13 @@ class ViewerSession extends RtcSession {
         if (!connected.value && !ended) end('connection_timeout');
       });
       pc!.onTrack = (e) async {
-        if (e.track.kind != 'video' || ended) return;
+        if (ended) return;
+        if (e.track.kind == 'audio') {
+          _remoteAudioTrack = e.track;
+          e.track.enabled = voiceEnabled.value;
+          return;
+        }
+        if (e.track.kind != 'video') return;
         final stream = e.streams.isNotEmpty ? e.streams.first : null;
         final isCamera = stream?.id == 'rdesk-camera';
         final target = isCamera ? cameraRenderer : renderer;
@@ -436,7 +539,11 @@ class ViewerSession extends RtcSession {
         if (message.isBinary || ended) return;
         try {
           final data = jsonDecode(message.text) as Json;
-          if (data['k'] == 'cameraStopped') {
+          if (data['k'] == 'location') {
+            remoteLocation.value = LiveLocation.fromJson(data);
+          } else if (data['k'] == 'locationStopped') {
+            remoteLocation.value = null;
+          } else if (data['k'] == 'cameraStopped') {
             hasCameraTrack.value = false;
             hasVideoTrack.value = hasScreenTrack.value;
             cameraRenderer.srcObject = null;
@@ -445,6 +552,10 @@ class ViewerSession extends RtcSession {
       };
       final f = await pc!.createDataChannel('file', RTCDataChannelInit()..ordered = true);
       files = FileTransfer(f, allowed: caps.contains('files'));
+      await pc!.addTransceiver(
+        kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,
+        init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendRecv),
+      );
       final slots = (caps.contains('view') ? 1 : 0) + (caps.contains('camera') ? 1 : 0);
       for (var i = 0; i < slots; i++) {
         await pc!.addTransceiver(
@@ -497,5 +608,6 @@ class ViewerSession extends RtcSession {
     hasVideoTrack.dispose();
     hasScreenTrack.dispose();
     hasCameraTrack.dispose();
+    remoteLocation.dispose();
   }
 }
