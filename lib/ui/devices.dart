@@ -94,7 +94,7 @@ class _DevicesPageState extends State<DevicesPage> {
             controller: _peerId,
             keyboardType: TextInputType.number,
             maxLength: 9,
-            inputFormatters: const [],
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(9)],
             decoration: const InputDecoration(
               labelText: 'Other device ID',
               hintText: '000 000 000',
