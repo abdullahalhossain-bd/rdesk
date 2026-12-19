@@ -18,6 +18,7 @@ class MainActivity : FlutterActivity() {
     private var locationSink: EventChannel.EventSink? = null
     private var locationListener: LocationListener? = null
     private var pendingLocationResult: MethodChannel.Result? = null
+    private var pendingTrustedPermissionResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -46,6 +47,7 @@ class MainActivity : FlutterActivity() {
                     stopService(Intent(this, RDeskProjectionService::class.java))
                     result.success(null)
                 }
+                "requestTrustedPermissions" -> requestTrustedPermissions(call, result)
                 "startLocationSharing" -> startLocationSharing(result)
                 "stopLocationSharing" -> {
                     stopLocationUpdates()
@@ -71,6 +73,32 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun requestTrustedPermissions(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result) {
+        if (pendingTrustedPermissionResult != null) {
+            result.error("permission_request_pending", "A permission request is already pending", null)
+            return
+        }
+        val requested = mutableListOf<String>()
+        if (call.argument<Boolean>("camera") == true &&
+            checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requested.add(Manifest.permission.CAMERA)
+        }
+        if (call.argument<Boolean>("location") == true) {
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                requested.add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+            if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                requested.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
+        }
+        if (requested.isEmpty()) {
+            result.success(true)
+            return
+        }
+        pendingTrustedPermissionResult = result
+        requestPermissions(requested.toTypedArray(), TRUSTED_PERMISSION_REQUEST)
     }
 
     private fun startLocationSharing(result: MethodChannel.Result) {
@@ -149,6 +177,12 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Deprecated in Android API")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == TRUSTED_PERMISSION_REQUEST) {
+            val result = pendingTrustedPermissionResult ?: return
+            pendingTrustedPermissionResult = null
+            result.success(grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED })
+            return
+        }
         if (requestCode != LOCATION_PERMISSION_REQUEST) return
         val result = pendingLocationResult ?: return
         pendingLocationResult = null
@@ -161,5 +195,5 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
-    companion object { private const val LOCATION_PERMISSION_REQUEST = 4202 }
+    companion object { private const val LOCATION_PERMISSION_REQUEST = 4202; private const val TRUSTED_PERMISSION_REQUEST = 4203 }
 }
