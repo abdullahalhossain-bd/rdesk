@@ -333,7 +333,7 @@ class _DevicesPageState extends State<DevicesPage> {
                                 Text('${state.paired.length} trusted ${state.paired.length == 1 ? 'device' : 'devices'}',
                                     style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
                                 const SizedBox(height: 3),
-                                Text('Trusted identity is saved locally. Session access still requires approval.',
+                                Text('Each device controls its own outgoing permissions. Either owner can revoke access anytime.',
                                     style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
                               ],
                             ),
