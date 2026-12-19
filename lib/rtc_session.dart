@@ -507,11 +507,13 @@ class ViewerSession extends RtcSession {
       connected.addListener(() {
         if (connected.value) {
           _connectTimeout?.cancel();
-          if (caps.contains('view') || caps.contains('camera')) _videoTimeout ??= Timer(const Duration(seconds: 25), () => {
+          if (caps.contains('view') || caps.contains('camera')) {
+            _videoTimeout ??= Timer(const Duration(seconds: 25), () {
             final gotExpected = (caps.contains('view') && hasScreenTrack.value) ||
                 (caps.contains('camera') && hasCameraTrack.value);
             if (!gotExpected && !ended) end('video_track_timeout');
-          });
+            });
+          }
         }
       });
       _connectTimeout = Timer(const Duration(seconds: 40), () {
