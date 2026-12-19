@@ -136,33 +136,57 @@ class _DevicesPageState extends State<DevicesPage> {
   }
 
   Future<void> _showDeviceActions(BuildContext context, AppState state, Peer peer) async {
-    final grant = state.trustedDeviceFor(peer.id, peer.pub);
+    final localGrant = state.trustedDeviceFor(peer.id, peer.pub);
+    final remoteGrant = state.remoteTrustFor(peer.id, peer.pub);
+    final canConnect = state.status == 'online' && state.host == null && state.viewer == null;
+    final remoteCaps = remoteGrant?.caps ?? const <String>[];
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(grant?.name ?? 'Paired device'),
-        content: Text('Device ID: ${formatId(peer.id)}'),
+        title: Text(localGrant?.name ?? 'Paired device'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Device ID: ${formatId(peer.id)}'),
+            const SizedBox(height: 14),
+            const Text('They can access this device', style: TextStyle(fontWeight: FontWeight.w700)),
+            Text(localGrant == null ? 'No unattended access granted.' : localGrant.caps.join(', ')),
+            const SizedBox(height: 10),
+            const Text('This device can access them', style: TextStyle(fontWeight: FontWeight.w700)),
+            Text(remoteGrant == null ? 'No unattended access granted. Requests need their approval.' : remoteCaps.join(', ')),
+          ],
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close')),
-          if (grant?.caps.contains('location') == true)
-            TextButton(onPressed: () {
+          TextButton(
+            onPressed: canConnect ? () {
               Navigator.pop(dialogContext);
               state.connectTo(peer.id, const ['location']);
-            }, child: const Text('Live location')),
-          if (grant?.caps.contains('audio') == true)
-            TextButton(onPressed: () {
+            } : null,
+            child: Text(remoteCaps.contains('location') ? 'Live location' : 'Request location'),
+          ),
+          TextButton(
+            onPressed: canConnect ? () {
               Navigator.pop(dialogContext);
               state.connectTo(peer.id, const ['audio']);
-            }, child: const Text('Voice communication')),
-          if (grant?.caps.contains('camera') == true)
-            TextButton(onPressed: () {
+            } : null,
+            child: Text(remoteCaps.contains('audio') ? 'Voice communication' : 'Request voice'),
+          ),
+          TextButton(
+            onPressed: canConnect ? () {
               Navigator.pop(dialogContext);
               state.connectTo(peer.id, const ['camera']);
-            }, child: const Text('Camera')),
-          FilledButton(onPressed: () {
-            Navigator.pop(dialogContext);
-            state.connectTo(peer.id, const ['view', 'control']);
-          }, child: const Text('Remote screen')),
+            } : null,
+            child: Text(remoteCaps.contains('camera') ? 'Camera' : 'Request camera'),
+          ),
+          FilledButton(
+            onPressed: canConnect ? () {
+              Navigator.pop(dialogContext);
+              state.connectTo(peer.id, const ['view', 'control']);
+            } : null,
+            child: const Text('Remote screen & control'),
+          ),
         ],
       ),
     );
@@ -364,19 +388,33 @@ class _DevicesPageState extends State<DevicesPage> {
                                               const SizedBox(height: 3),
                                               Text(formatId(state.paired[i].id),
                                                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
-                                              if (state.trustedDeviceFor(state.paired[i].id, state.paired[i].pub) case final grant?) ...[
-                                                const SizedBox(height: 4),
-                                                Text('Unattended · ${grant.caps.join(', ')}',
-                                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.primary)),
-                                                Text(_lastConnectedLabel(grant.lastConnectedAt),
-                                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
-                                              ] else
-                                                Text(
-                                                  state.hasCameraConsent(state.paired[i].id, state.paired[i].pub)
-                                                      ? 'Paired · remembered camera consent only'
-                                                      : 'Paired · session approval required',
-                                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-                                                ),
+                                              Builder(builder: (context) {
+                                                final peer = state.paired[i];
+                                                final localGrant = state.trustedDeviceFor(peer.id, peer.pub);
+                                                final remoteGrant = state.remoteTrustFor(peer.id, peer.pub);
+                                                final muted = Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant);
+                                                return Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    const SizedBox(height: 6),
+                                                    Text('They can access this device: ${localGrant?.caps.join(', ') ?? 'Not granted'}',
+                                                      style: localGrant == null ? muted : Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.primary)),
+                                                    Text('This device can access them: ${remoteGrant?.caps.join(', ') ?? 'Not granted · approval required'}',
+                                                      style: remoteGrant == null ? muted : Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.primary)),
+                                                    if (localGrant != null)
+                                                      Text(_lastConnectedLabel(localGrant.lastConnectedAt), style: muted),
+                                                    if (state.status == 'online')
+                                                      Align(
+                                                        alignment: Alignment.centerLeft,
+                                                        child: TextButton.icon(
+                                                          onPressed: () => state.refreshRemoteTrust(peer),
+                                                          icon: const Icon(Icons.sync, size: 16),
+                                                          label: const Text('Refresh permissions'),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                );
+                                              }),
                                             ],
                                             ),
                                           ),
@@ -404,32 +442,40 @@ class _DevicesPageState extends State<DevicesPage> {
                                       ],
                                     ),
                                     const SizedBox(height: 12),
-                                    Builder(builder: (context) {
-                                      final grant = state.trustedDeviceFor(state.paired[i].id, state.paired[i].pub);
-                                      return Row(
-                                        children: [
-                                          Expanded(
-                                            child: OutlinedButton.icon(
-                                              onPressed: canConnect && grant?.caps.contains('camera') == true
-                                                  ? () => state.connectTo(state.paired[i].id, const ['camera'])
-                                                  : null,
-                                              icon: const Icon(Icons.videocam_outlined),
-                                              label: const Text('Camera'),
-                                            ),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: OutlinedButton.icon(
+                                            onPressed: canConnect
+                                                ? () => state.connectTo(state.paired[i].id, const ['camera'])
+                                                : null,
+                                            icon: const Icon(Icons.videocam_outlined),
+                                            label: const Text('Camera'),
                                           ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: OutlinedButton.icon(
-                                              onPressed: canConnect && grant?.caps.contains('location') == true
-                                                  ? () => state.connectTo(state.paired[i].id, const ['location'])
-                                                  : null,
-                                              icon: const Icon(Icons.location_on_outlined),
-                                              label: const Text('Live location'),
-                                            ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: OutlinedButton.icon(
+                                            onPressed: canConnect
+                                                ? () => state.connectTo(state.paired[i].id, const ['location'])
+                                                : null,
+                                            icon: const Icon(Icons.location_on_outlined),
+                                            label: const Text('Live location'),
                                           ),
-                                        ],
-                                      );
-                                    }),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: OutlinedButton.icon(
+                                        onPressed: canConnect
+                                            ? () => state.connectTo(state.paired[i].id, const ['audio'])
+                                            : null,
+                                        icon: const Icon(Icons.mic_none_rounded),
+                                        label: const Text('Voice communication'),
+                                      ),
+                                    ),
                                     const SizedBox(height: 8),
                                     SizedBox(
                                       width: double.infinity,
