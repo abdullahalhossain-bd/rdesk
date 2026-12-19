@@ -1,3 +1,5 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -167,25 +169,20 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _quickStats(AppState state) {
-    final colors = Theme.of(context).colorScheme;
+    final stats = [
+      _stat('TRUSTED DEVICES', state.paired.length.toString(), Icons.devices_other_rounded),
+      _stat('RECENT SESSIONS', state.recents.length.toString(), Icons.history_rounded),
+      _stat('CAMERA CONSENTS', state.cameraConsents.length.toString(), Icons.videocam_outlined),
+    ];
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final stats = [
-            _stat('TRUSTED DEVICES', state.paired.length.toString(), Icons.devices_other_rounded),
-            _stat('RECENT SESSIONS', state.recents.length.toString(), Icons.history_rounded),
-            _stat('CAMERA CONSENTS', state.cameraConsents.length.toString(), Icons.videocam_outlined),
-          ];
-          return Row(
-            children: [
-              for (var i = 0; i < stats.length; i++) ...[
-                if (i > 0) const SizedBox(width: 10),
-                Expanded(child: stats[i]),
-              ],
-            ],
-          );
-        },
+      child: Row(
+        children: [
+          for (var i = 0; i < stats.length; i++) ...[
+            if (i > 0) const SizedBox(width: 10),
+            Expanded(child: stats[i]),
+          ],
+        ],
       ),
     );
   }
