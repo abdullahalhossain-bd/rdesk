@@ -438,6 +438,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                               key: const ValueKey('waiting'),
                               connected: s.connected,
                               camera: _cameraMode,
+                              cameraError: _cameraMode ? s.cameraError : null,
                             ),
                     ),
                   ),
@@ -452,13 +453,23 @@ class _ViewerScreenState extends State<ViewerScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (_cameraMode)
+                        if (_cameraMode && _s.hasCameraTrack.value)
                           const _OverlayChip(
                             icon: Icons.fiber_manual_record,
                             iconColor: _Ui.danger,
                             iconSize: 10,
                             text: 'Camera live',
                           ),
+                        ValueListenableBuilder<String?>(
+                          valueListenable: s.cameraError,
+                          builder: (_, error, __) => error == null
+                              ? const SizedBox.shrink()
+                              : const _OverlayChip(
+                                  icon: Icons.warning_amber_rounded,
+                                  iconColor: _Ui.danger,
+                                  text: 'Camera unavailable',
+                                ),
+                        ),
                         if (s.files != null) _FileStatusChip(status: s.files!.status),
                       ],
                     ),
@@ -974,9 +985,15 @@ class _CameraPip extends StatelessWidget {
 }
 
 class _WaitingOverlay extends StatelessWidget {
-  const _WaitingOverlay({super.key, required this.connected, required this.camera});
+  const _WaitingOverlay({
+    super.key,
+    required this.connected,
+    required this.camera,
+    this.cameraError,
+  });
   final ValueListenable<bool> connected;
   final bool camera;
+  final ValueListenable<String?>? cameraError;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -985,38 +1002,44 @@ class _WaitingOverlay extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         child: ValueListenableBuilder<bool>(
           valueListenable: connected,
-          builder: (_, isConnected, __) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                camera ? Icons.videocam_outlined : Icons.desktop_windows_outlined,
-                size: 34,
-                color: _Ui.muted,
-              ),
-              const SizedBox(height: 14),
-              Text(
-                isConnected ? 'Waiting for video' : 'Connecting to device',
-                style: const TextStyle(
-                  color: _Ui.text,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                isConnected
-                    ? 'The media stream is being prepared.'
-                    : 'Establishing an encrypted media connection.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: _Ui.muted, fontSize: 12),
-              ),
-              const SizedBox(height: 18),
-              const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2, color: _Ui.accent),
-              ),
-            ],
+          builder: (_, isConnected, __) => ValueListenableBuilder<String?>(
+            valueListenable: cameraError ?? ValueNotifier<String?>(null),
+            builder: (_, error, __) {
+              final failed = camera && error != null;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    failed ? Icons.videocam_off_outlined : camera ? Icons.videocam_outlined : Icons.desktop_windows_outlined,
+                    size: 34,
+                    color: failed ? _Ui.danger : _Ui.muted,
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    failed ? 'Camera unavailable' : isConnected ? 'Waiting for video' : 'Connecting to device',
+                    style: const TextStyle(color: _Ui.text, fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    failed
+                        ? error
+                        : isConnected
+                            ? 'The media stream is being prepared.'
+                            : 'Establishing an encrypted media connection.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: _Ui.muted, fontSize: 12),
+                  ),
+                  if (!failed) ...[
+                    const SizedBox(height: 18),
+                    const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: _Ui.accent),
+                    ),
+                  ],
+                ],
+              );
+            },
           ),
         ),
       );
