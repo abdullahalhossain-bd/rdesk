@@ -111,6 +111,7 @@ abstract class RtcSession {
 
   Future<void> setVoiceEnabled(bool enabled) async {
     if (ended || enabled == voiceEnabled.value) return;
+    if (enabled && (pc == null || !connected.value)) throw StateError('Wait until the secure media connection is ready');
     if (!enabled) {
       await _stopVoice();
       return;
