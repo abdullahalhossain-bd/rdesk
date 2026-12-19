@@ -1,9 +1,24 @@
 import 'dart:io' show Platform;
+import 'dart:async';
 import 'package:flutter/services.dart';
 
 /// Bridge to Kotlin (MainActivity / RdAccessibilityService). All calls are no-ops off Android.
 class Native {
   static const _ch = MethodChannel('rdesk/native');
+  static const _location = EventChannel('rdesk/location');
+
+  static Stream<Map<String, dynamic>> get locationUpdates =>
+      _location.receiveBroadcastStream().where((event) => event is Map)
+          .map((event) => Map<String, dynamic>.from(event as Map));
+
+  static Future<void> startLocationSharing() async {
+    if (!_ok) throw UnsupportedError('Live location sharing is currently Android-only');
+    await _ch.invokeMethod('startLocationSharing');
+  }
+
+  static Future<void> stopLocationSharing() async {
+    if (_ok) await _ch.invokeMethod('stopLocationSharing');
+  }
   static bool get _ok => Platform.isAndroid;
 
   static Future<bool> accessibilityEnabled() async =>
