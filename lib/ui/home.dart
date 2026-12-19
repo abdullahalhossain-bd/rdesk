@@ -79,7 +79,7 @@ class _HomePageState extends State<HomePage> {
                       builder: (context, constraints) {
                         final connect = _connectCard(state, online);
                         final pair = _pairCard(state, online);
-                        if (constraints.maxWidth < 780) {
+                        if (constraints.maxWidth < 768) {
                           return Column(children: [connect, pair]);
                         }
                         return Row(
