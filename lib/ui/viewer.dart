@@ -1146,7 +1146,8 @@ class _LiveLocationDialog extends StatelessWidget {
               return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 _LiveLocationMap(location: fix),
                 const SizedBox(height: 10),
-                Text('Accuracy ±${fix.accuracy.round()} m', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(fix.lastKnown ? 'Last known location' : 'Current location', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text('Accuracy ±${fix.accuracy.round()} m', style: const TextStyle(fontSize: 12)),
                 Text('${fix.latitude.toStringAsFixed(6)}, ${fix.longitude.toStringAsFixed(6)}', style: const TextStyle(fontSize: 12)),
                 Text('Updated ${TimeOfDay.fromDateTime(updated).format(context)}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
               ]);
