@@ -532,7 +532,11 @@ class ViewerSession extends RtcSession {
         }
         if (e.track.kind != 'video') return;
         final stream = e.streams.isNotEmpty ? e.streams.first : null;
-        final isCamera = stream?.id == 'rdesk-camera';
+        // Android WebRTC may omit or rewrite the MediaStream id on a
+        // camera-only session. In that case route the sole video track to the
+        // camera renderer instead of leaving the camera stage waiting forever.
+        final isCamera = stream?.id == 'rdesk-camera' ||
+            (!caps.contains('view') && caps.contains('camera'));
         final target = isCamera ? cameraRenderer : renderer;
         if (stream != null) {
           target.srcObject = stream;
