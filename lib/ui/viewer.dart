@@ -1204,13 +1204,15 @@ class _LiveLocationMap extends StatelessWidget {
                             errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFFE8E5DD)),
                           ),
                         ),
-                    Positioned(
-                      left: centerX - 15,
-                      top: centerY - 34,
-                      child: const Icon(Icons.location_on, color: Color(0xFFD84343), size: 34),
-                    ),
+
                   ]),
                 ),
+              ),
+            ),
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: 18),
+                child: Icon(Icons.location_on, color: Color(0xFFD84343), size: 38),
               ),
             ),
             const Positioned(
