@@ -44,8 +44,8 @@ class ActiveSessionPage extends StatelessWidget {
           SizedBox(width: double.infinity, child: FilledButton.icon(
             onPressed: () async {
               try {
-                if (sharing) { await host.stopLocationSharing(); }
-                else { await host.startLocationSharing(); }
+                if (sharing) { await host!.stopLocationSharing(); }
+                else { await host!.startLocationSharing(); }
               } catch (error) {
                 if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Location sharing failed: $error')));
               }
@@ -63,7 +63,7 @@ class ActiveSessionPage extends StatelessWidget {
           const SizedBox(height: 12),
           SizedBox(width: double.infinity, child: FilledButton.icon(
             onPressed: () async {
-              try { await host.setVoiceEnabled(!enabled); }
+              try { await host!.setVoiceEnabled(!enabled); }
               catch (error) { if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Microphone unavailable: $error'))); }
             },
             icon: Icon(enabled ? Icons.mic_off : Icons.mic),
