@@ -54,6 +54,27 @@ bool isPinnedPeerKeyAllowed({
   required String presentedPub,
 }) => pinnedPub == null || pinnedPub == presentedPub;
 
+bool isCapabilitySubset(List<String> requested, List<String> allowed) =>
+    requested.every(allowed.contains);
+
+String trustGrantMessage(
+  String hostId,
+  String hostPub,
+  String peerId,
+  String peerPub,
+  List<String> caps,
+) {
+  final sorted = [...caps]..sort();
+  return 'rd-trust-v1|grant|$hostId|$hostPub|$peerId|$peerPub|${sorted.join(',')}';
+}
+
+String trustRevokeMessage(
+  String hostId,
+  String hostPub,
+  String peerId,
+  String peerPub,
+) => 'rd-trust-v1|revoke|$hostId|$hostPub|$peerId|$peerPub';
+
 String formatId(String id) =>
     id.length == 9 ? '${id.substring(0, 3)} ${id.substring(3, 6)} ${id.substring(6)}' : id;
 

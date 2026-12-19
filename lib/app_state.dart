@@ -47,18 +47,60 @@ class Recent {
       );
 }
 
+class TrustedDevice {
+  TrustedDevice({
+    required this.peer,
+    required this.name,
+    required this.caps,
+    required this.createdAt,
+    required this.lastConnectedAt,
+  });
+
+  final Peer peer;
+  final String name;
+  final List<String> caps;
+  final int createdAt;
+  final int lastConnectedAt;
+
+  TrustedDevice copyWith({int? lastConnectedAt}) => TrustedDevice(
+        peer: peer,
+        name: name,
+        caps: caps,
+        createdAt: createdAt,
+        lastConnectedAt: lastConnectedAt ?? this.lastConnectedAt,
+      );
+
+  Json toJson() => {
+        'peer': peer.toJson(),
+        'name': name,
+        'caps': caps,
+        'createdAt': createdAt,
+        'lastConnectedAt': lastConnectedAt,
+      };
+
+  factory TrustedDevice.fromJson(Json json) => TrustedDevice(
+        peer: Peer.fromJson(json['peer'] as Json),
+        name: json['name'] as String,
+        caps: List<String>.from(json['caps'] as List),
+        createdAt: json['createdAt'] as int,
+        lastConnectedAt: json['lastConnectedAt'] as int? ?? 0,
+      );
+}
+
 class IncomingRequest {
   IncomingRequest(
     this.sessionId,
     this.fromId,
     this.fromPub,
     this.caps,
-    this.trusted,
-  );
+    this.trusted, {
+    this.unattended = false,
+  });
 
   final String sessionId, fromId, fromPub;
   final List<String> caps;
   final bool trusted;
+  final bool unattended;
 }
 
 class PairPrompt {
@@ -87,6 +129,13 @@ class AppState extends ChangeNotifier {
 
   final paired = <Peer>[];
   final cameraConsents = <String>{};
+  final trustedDevices = <String, TrustedDevice>{};
+  final _pendingTrustGrants = <String, TrustedDevice>{};
+  final _pendingTrustRevocations = <String, Peer>{};
+  Peer? activeUnattendedPeer;
+
+  TrustedDevice? trustedDeviceFor(String id, String pub) =>
+      trustedDevices[_peerConsentKey(id, pub)];
   final recents = <Recent>[];
   final audit = <AuditEvent>[];
   bool get auditIntegrityValid => AuditEvent.verify(audit);
@@ -150,6 +199,25 @@ class AppState extends ChangeNotifier {
       ),
     );
 
+    final savedTrusted = jsonDecode(
+      await _store.read(key: 'trusted_devices') ?? '[]',
+    ) as List;
+    for (final item in savedTrusted) {
+      if (item is Json) {
+        final trusted = TrustedDevice.fromJson(item);
+        trustedDevices[_peerConsentKey(trusted.peer.id, trusted.peer.pub)] = trusted;
+      }
+    }
+    final savedRevocations = jsonDecode(
+      await _store.read(key: 'pending_trust_revocations') ?? '[]',
+    ) as List;
+    for (final item in savedRevocations) {
+      if (item is Json) {
+        final peer = Peer.fromJson(item);
+        _pendingTrustRevocations[_peerConsentKey(peer.id, peer.pub)] = peer;
+      }
+    }
+
     recents.addAll(
       load(
         await _store.read(key: 'recents') ?? '[]',
@@ -207,6 +275,12 @@ class AppState extends ChangeNotifier {
     // stale device/history state.
     final pairedJson = jsonEncode(paired.map((p) => p.toJson()).toList());
     final consentJson = jsonEncode(cameraConsents.toList());
+    final trustedJson = jsonEncode(
+      trustedDevices.values.map((device) => device.toJson()).toList(),
+    );
+    final pendingRevocationsJson = jsonEncode(
+      _pendingTrustRevocations.values.map((peer) => peer.toJson()).toList(),
+    );
     final recentsJson = jsonEncode(
       recents.take(50).map((r) => r.toJson()).toList(),
     );
@@ -219,6 +293,11 @@ class AppState extends ChangeNotifier {
         .then((_) async {
           await _store.write(key: 'paired', value: pairedJson);
           await _store.write(key: 'camera_consents', value: consentJson);
+          await _store.write(key: 'trusted_devices', value: trustedJson);
+          await _store.write(
+            key: 'pending_trust_revocations',
+            value: pendingRevocationsJson,
+          );
           await _store.write(key: 'recents', value: recentsJson);
           await _store.write(key: 'audit', value: auditJson);
         });
@@ -339,6 +418,7 @@ class AppState extends ChangeNotifier {
       _delay = 2;
 
       _log('Connected to signaling server (device ${client.deviceId})');
+      unawaited(_flushPendingTrustRevocations());
     } catch (e) {
       if (!_disposed && generation == _connectionGeneration) {
         status = 'offline';
@@ -495,15 +575,92 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> grantUnattended(
+    Peer peer,
+    List<String> caps, {
+    required String name,
+  }) async {
+    final key = _peerConsentKey(peer.id, peer.pub);
+    if (!paired.any((item) => item.id == peer.id && item.pub == peer.pub)) {
+      _notices.add('Pair this device before enabling unattended access');
+      return;
+    }
+    if (sig == null || status != 'online') {
+      _notices.add('Connect to the signaling server before changing access');
+      return;
+    }
+    final approved = [...caps.toSet()];
+    if (!isValidCapabilities(approved)) {
+      _notices.add('Choose valid permissions (screen or camera is required)');
+      return;
+    }
+    try {
+      final signature = await identity.sign(trustGrantMessage(
+        identity.deviceId, identity.pub, peer.id, peer.pub, approved,
+      ));
+      _pendingTrustGrants[key] = TrustedDevice(
+        peer: peer,
+        name: name.trim().isEmpty ? 'Device ${formatId(peer.id)}' : name.trim(),
+        caps: List.unmodifiable(approved),
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+        lastConnectedAt: 0,
+      );
+      sig!.send({
+        't': 'trust.grant',
+        'peerId': peer.id,
+        'peerPub': peer.pub,
+        'caps': approved,
+        'name': name.trim(),
+        'sig': signature,
+      });
+      _notices.add('Unattended access approval sent to the signaling server');
+    } catch (error) {
+      _pendingTrustGrants.remove(key);
+      _log('Unattended access grant failed: $error', deviceId: peer.id);
+      _notices.add('Could not enable unattended access: $error');
+    }
+    notifyListeners();
+  }
+
+  Future<void> revokeUnattended(Peer peer) async {
+    final key = _peerConsentKey(peer.id, peer.pub);
+    trustedDevices.remove(key);
+    _pendingTrustGrants.remove(key);
+    _pendingTrustRevocations[key] = peer;
+    await _persist();
+    await _sendTrustRevoke(peer);
+    _log('Revoked unattended access for ${peer.id}', deviceId: peer.id);
+    notifyListeners();
+  }
+
+  Future<void> _sendTrustRevoke(Peer peer) async {
+    if (sig == null || status != 'online') return;
+    try {
+      final signature = await identity.sign(trustRevokeMessage(
+        identity.deviceId, identity.pub, peer.id, peer.pub,
+      ));
+      sig?.send({
+        't': 'trust.revoke',
+        'peerId': peer.id,
+        'peerPub': peer.pub,
+        'sig': signature,
+      });
+    } catch (error) {
+      _log('Trust revocation delivery failed: $error', deviceId: peer.id);
+    }
+  }
+
+  Future<void> _flushPendingTrustRevocations() async {
+    for (final peer in _pendingTrustRevocations.values.toList()) {
+      await _sendTrustRevoke(peer);
+    }
+  }
+
   Future<void> removePaired(Peer p) async {
-    paired.removeWhere((x) => x.id == p.id);
+    await revokeUnattended(p);
+    paired.removeWhere((x) => x.id == p.id && x.pub == p.pub);
     cameraConsents.remove(_peerConsentKey(p.id, p.pub));
-
-    sig?.send({
-      't': 'pair.remove',
-      'peer': p.id,
-    });
-
+    sig?.send({'t': 'pair.remove', 'peer': p.id});
     _log('Removed paired device ${p.id}');
     notifyListeners();
     await _persist();
@@ -668,7 +825,44 @@ class AppState extends ChangeNotifier {
       case 'pair.removed':
         paired.removeWhere((p) => p.id == message['peer']);
         cameraConsents.removeWhere((key) => key.startsWith('${message['peer']}:'));
+        trustedDevices.removeWhere((key, value) => value.peer.id == message['peer']);
+        _pendingTrustGrants.removeWhere((key, value) => value.peer.id == message['peer']);
         unawaited(_persist());
+
+      case 'trust.granted':
+        final peerId = message['peerId'];
+        final peerPub = message['peerPub'];
+        final caps = message['caps'];
+        if (peerId is String && peerPub is String && caps is List &&
+            isValidDeviceIdentity(peerId, peerPub) && isValidCapabilities(caps)) {
+          final key = _peerConsentKey(peerId, peerPub);
+          final pending = _pendingTrustGrants.remove(key);
+          if (pending != null &&
+              paired.any((p) => p.id == peerId && p.pub == peerPub)) {
+            trustedDevices[key] = TrustedDevice(
+              peer: pending.peer,
+              name: pending.name,
+              caps: List<String>.from(caps),
+              createdAt: message['createdAt'] is int
+                  ? message['createdAt'] as int
+                  : pending.createdAt,
+              lastConnectedAt: 0,
+            );
+            unawaited(_persist());
+            _notices.add('Unattended access enabled for ${formatId(peerId)}');
+          }
+        }
+
+      case 'trust.revoked':
+        final peerId = message['peerId'];
+        final peerPub = message['peerPub'];
+        if (peerId is String && peerPub is String) {
+          final key = _peerConsentKey(peerId, peerPub);
+          trustedDevices.remove(key);
+          _pendingTrustRevocations.remove(key);
+          _pendingTrustGrants.remove(key);
+          unawaited(_persist());
+        }
 
       case 'session.incoming':
         final from = message['from'];
@@ -687,14 +881,34 @@ class AppState extends ChangeNotifier {
           _log('Rejected incoming request while device is busy', deviceId: id, sessionId: sessionId);
           break;
         }
-        incoming = IncomingRequest(sessionId, id, pub, List<String>.from(caps as List),
-          paired.any((p) => p.id == id && p.pub == pub));
-        _log('Incoming request from $id', deviceId: id, sessionId: sessionId);
+        final requestedCaps = List<String>.from(caps as List);
+        final pairedPeer = paired.any((p) => p.id == id && p.pub == pub);
+        final localGrant = trustedDevices[_peerConsentKey(id, pub)];
+        final unattended = message['unattended'] == true &&
+            localGrant != null &&
+            isCapabilitySubset(requestedCaps, localGrant.caps);
+        incoming = IncomingRequest(
+          sessionId, id, pub, requestedCaps, pairedPeer,
+          unattended: unattended,
+        );
+        _log('Incoming request from $id${unattended ? ' (unattended)' : ''}',
+            deviceId: id, sessionId: sessionId);
+        if (unattended) {
+          acceptIncoming(requestedCaps);
+          _notices.add('Approved trusted unattended session from ${formatId(id)}');
+        }
 
       case 'session.ended':
-        if (incoming?.sessionId == message['sessionId']) {
+        final endedId = message['sessionId'];
+        if (incoming?.sessionId == endedId) {
           incoming = null;
           _notices.add('The connection request expired');
+        }
+        if (host?.sessionId == endedId) {
+          unawaited(host!.end('trust_revoked', notifyPeer: false));
+        }
+        if (viewer?.sessionId == endedId) {
+          unawaited(viewer!.end('trust_revoked', notifyPeer: false));
         }
 
       case 'session.started':
@@ -715,6 +929,22 @@ class AppState extends ChangeNotifier {
           _accepted = null;
           _acceptedCaps = null;
           final granted = List<String>.from(grantedRaw as List);
+          if (request.unattended) {
+            final key = _peerConsentKey(request.fromId, request.fromPub);
+            final saved = trustedDevices[key];
+            if (saved == null || !isCapabilitySubset(granted, saved.caps) ||
+                message['unattended'] != true) {
+              sig?.endSession(request.sessionId);
+              _log('Rejected unattended session: local trust grant is missing or changed',
+                  deviceId: request.fromId, sessionId: request.sessionId);
+              break;
+            }
+            trustedDevices[key] = saved.copyWith(
+              lastConnectedAt: DateTime.now().millisecondsSinceEpoch,
+            );
+            activeUnattendedPeer = Peer(request.fromId, request.fromPub);
+            unawaited(_persist());
+          }
 
           final session = HostSession(
             sig!,
@@ -835,6 +1065,7 @@ class AppState extends ChangeNotifier {
     host = null;
     _accepted = null;
     _acceptedCaps = null;
+    if (activeUnattendedPeer?.id == peer) activeUnattendedPeer = null;
 
     _addRecent(peer, 'host', caps, reason);
     if (reason == 'camera_permission_denied_or_unavailable') {
@@ -873,6 +1104,18 @@ class AppState extends ChangeNotifier {
     await viewer?.end('ended_by_user');
   }
 
+  Future<void> stopUnattendedAccess() async {
+    final peer = activeUnattendedPeer;
+    if (peer != null) {
+      await revokeUnattended(peer);
+      await host?.end('trust_revoked');
+      activeUnattendedPeer = null;
+      notifyListeners();
+    } else {
+      await endActive();
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
@@ -895,6 +1138,7 @@ class AppState extends ChangeNotifier {
     _outgoingTarget = null;
     _outgoingCaps = const [];
     incoming = null;
+    activeUnattendedPeer = null;
 
     if (oldHost != null) {
       unawaited(oldHost.end('app_disposed', notifyPeer: false));
