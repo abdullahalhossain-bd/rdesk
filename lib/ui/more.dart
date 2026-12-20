@@ -42,21 +42,24 @@ class MorePage extends StatelessWidget {
                       icon: Icons.shield_outlined,
                       title: 'Security & permissions',
                       subtitle: 'Accessibility, device identity and audit log',
-                      onTap: () => _open(context, 'Security & permissions', SecurityPage(state: state)),
+                      onTap: () => _open(context, 'Security & permissions',
+                          SecurityPage(state: state)),
                     ),
                     Divider(height: 1, color: colors.outlineVariant),
                     _MoreItem(
                       icon: Icons.history_rounded,
                       title: 'Recent activity',
                       subtitle: 'Review previous remote sessions',
-                      onTap: () => _open(context, 'Recent activity', RecentsPage(state: state)),
+                      onTap: () => _open(context, 'Recent activity',
+                          RecentsPage(state: state)),
                     ),
                     Divider(height: 1, color: colors.outlineVariant),
                     _MoreItem(
                       icon: Icons.tune_rounded,
                       title: 'Settings',
                       subtitle: 'Connection status and app information',
-                      onTap: () => _open(context, 'Settings', SettingsPage(state: state)),
+                      onTap: () => _open(
+                          context, 'Settings', SettingsPage(state: state)),
                     ),
                   ],
                 ),
@@ -65,12 +68,14 @@ class MorePage extends StatelessWidget {
               RDeskPanel(
                 child: Row(
                   children: [
-                    Icon(Icons.lock_outline_rounded, color: colors.primary, size: 22),
+                    Icon(Icons.lock_outline_rounded,
+                        color: colors.primary, size: 22),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'RDesk keeps remote access under the device owner’s approval. You can end an active session at any time.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant, height: 1.5),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant, height: 1.5),
                       ),
                     ),
                   ],

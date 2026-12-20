@@ -71,8 +71,10 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   ViewerSession get _s => widget.session;
 
-  bool get _hasBothSources => _s.caps.contains('view') && _s.caps.contains('camera');
-  RTCVideoRenderer get _activeRenderer => _cameraMode ? _s.cameraRenderer : _s.renderer;
+  bool get _hasBothSources =>
+      _s.caps.contains('view') && _s.caps.contains('camera');
+  RTCVideoRenderer get _activeRenderer =>
+      _cameraMode ? _s.cameraRenderer : _s.renderer;
   ValueListenable<bool> get _activeTrack =>
       _cameraMode ? _s.hasCameraTrack : _s.hasScreenTrack;
 
@@ -80,7 +82,10 @@ class _ViewerScreenState extends State<ViewerScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _s.caps.contains('location') && !_s.caps.contains('view') && !_s.caps.contains('camera')) {
+      if (mounted &&
+          _s.caps.contains('location') &&
+          !_s.caps.contains('view') &&
+          !_s.caps.contains('camera')) {
         _showLiveLocation();
       }
     });
@@ -139,9 +144,10 @@ class _ViewerScreenState extends State<ViewerScreen> {
     try {
       await _s.setVoiceEnabled(enabled);
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Microphone unavailable: $error')),
-      );
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Microphone unavailable: $error')),
+        );
     }
   }
 
@@ -280,7 +286,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
               builder: (_, cameraReady, __) {
                 final toScreen = _cameraMode || _showCameraWindow;
                 return _PillButton(
-                  icon: toScreen ? Icons.desktop_windows_outlined : Icons.videocam_outlined,
+                  icon: toScreen
+                      ? Icons.desktop_windows_outlined
+                      : Icons.videocam_outlined,
                   label: toScreen ? 'Screen' : 'Camera',
                   iconColor: !toScreen && cameraReady ? _Ui.accent : _Ui.text,
                   compact: compact,
@@ -288,7 +296,12 @@ class _ViewerScreenState extends State<ViewerScreen> {
                 );
               },
             ),
-          if (compact && (s.caps.contains('view') || s.caps.contains('control') || s.caps.contains('files') || s.caps.contains('audio') || s.caps.contains('location')))
+          if (compact &&
+              (s.caps.contains('view') ||
+                  s.caps.contains('control') ||
+                  s.caps.contains('files') ||
+                  s.caps.contains('audio') ||
+                  s.caps.contains('location')))
             PopupMenuButton<String>(
               tooltip: 'Session tools',
               onSelected: (action) {
@@ -309,9 +322,15 @@ class _ViewerScreenState extends State<ViewerScreen> {
                   PopupMenuItem(
                     value: 'voice',
                     child: Row(children: [
-                      Icon(s.voiceEnabled.value ? Icons.mic_off_rounded : Icons.mic_rounded, size: 19),
+                      Icon(
+                          s.voiceEnabled.value
+                              ? Icons.mic_off_rounded
+                              : Icons.mic_rounded,
+                          size: 19),
                       const SizedBox(width: 10),
-                      Text(s.voiceEnabled.value ? 'Mute microphone' : 'Enable microphone'),
+                      Text(s.voiceEnabled.value
+                          ? 'Mute microphone'
+                          : 'Enable microphone'),
                     ]),
                   ),
                 if (s.caps.contains('location'))
@@ -340,22 +359,28 @@ class _ViewerScreenState extends State<ViewerScreen> {
               ValueListenableBuilder<bool>(
                 valueListenable: s.voiceEnabled,
                 builder: (_, enabled, __) => IconButton(
-                  tooltip: enabled ? 'Turn microphone off' : 'Enable microphone',
+                  tooltip:
+                      enabled ? 'Turn microphone off' : 'Enable microphone',
                   onPressed: () => _toggleVoice(!enabled),
-                  icon: Icon(enabled ? Icons.mic_rounded : Icons.mic_off_rounded, color: enabled ? _Ui.accent : _Ui.muted, size: 21),
+                  icon: Icon(
+                      enabled ? Icons.mic_rounded : Icons.mic_off_rounded,
+                      color: enabled ? _Ui.accent : _Ui.muted,
+                      size: 21),
                 ),
               ),
             if (s.caps.contains('location'))
               IconButton(
                 tooltip: 'View live location',
                 onPressed: _showLiveLocation,
-                icon: const Icon(Icons.location_on_outlined, color: _Ui.muted, size: 21),
+                icon: const Icon(Icons.location_on_outlined,
+                    color: _Ui.muted, size: 21),
               ),
             if (s.caps.contains('files'))
               IconButton(
                 tooltip: 'Send file',
                 onPressed: _sendFile,
-                icon: const Icon(Icons.upload_file_rounded, color: _Ui.muted, size: 22),
+                icon: const Icon(Icons.upload_file_rounded,
+                    color: _Ui.muted, size: 22),
               ),
           ],
           const SizedBox(width: 6),
@@ -381,14 +406,18 @@ class _ViewerScreenState extends State<ViewerScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final reduceMotion = MediaQuery.of(context).disableAnimations;
-        final motionDuration = reduceMotion ? Duration.zero : const Duration(milliseconds: 220);
+        final motionDuration =
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 220);
         final box = constraints.biggest;
         final pipWidth = math.min(180.0, math.max(108.0, box.width * .3));
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTapUp: controllable ? (d) => _sendPoint('tap', d.localPosition, box) : null,
-          onLongPressStart:
-              controllable ? (d) => _sendPoint('long', d.localPosition, box) : null,
+          onTapUp: controllable
+              ? (d) => _sendPoint('tap', d.localPosition, box)
+              : null,
+          onLongPressStart: controllable
+              ? (d) => _sendPoint('long', d.localPosition, box)
+              : null,
           onPanStart: controllable
               ? (d) {
                   _start = d.localPosition;
@@ -411,7 +440,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
               color: _Ui.stage,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: controllable ? _Ui.accent.withValues(alpha: .38) : _Ui.stroke,
+                color: controllable
+                    ? _Ui.accent.withValues(alpha: .38)
+                    : _Ui.stroke,
               ),
             ),
             child: Stack(
@@ -424,7 +455,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
                   builder: (_, __, ___) => RTCVideoView(
                     _activeRenderer,
                     key: ValueKey<bool>(_cameraMode),
-                    objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
+                    objectFit:
+                        RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
                   ),
                 ),
                 Positioned.fill(
@@ -459,7 +491,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
                             iconSize: 10,
                             text: 'Camera live',
                           ),
-                        if (s.files != null) _FileStatusChip(status: s.files!.status),
+                        if (s.files != null)
+                          _FileStatusChip(status: s.files!.status),
                       ],
                     ),
                   ),
@@ -476,7 +509,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
                       transitionBuilder: (child, anim) => FadeTransition(
                         opacity: anim,
                         child: ScaleTransition(
-                          scale: Tween<double>(begin: .88, end: 1).animate(anim),
+                          scale:
+                              Tween<double>(begin: .88, end: 1).animate(anim),
                           alignment: Alignment.topRight,
                           child: child,
                         ),
@@ -498,7 +532,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
                   bottom: 12,
                   child: IgnorePointer(
                     child: AnimatedOpacity(
-                      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 300),
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 300),
                       opacity: controllable && _hintVisible ? 1 : 0,
                       child: const Center(
                         child: _OverlayChip(
@@ -607,49 +643,50 @@ class _TapPulseLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.of(context).disableAnimations) return const SizedBox.shrink();
+    if (MediaQuery.of(context).disableAnimations)
+      return const SizedBox.shrink();
     return Positioned.fill(
-        child: IgnorePointer(
-          child: ValueListenableBuilder<_PulseEvent?>(
-            valueListenable: events,
-            builder: (_, e, __) {
-              if (e == null) return const SizedBox.shrink();
-              return Stack(
-                children: [
-                  Positioned(
-                    left: e.offset.dx - _radius,
-                    top: e.offset.dy - _radius,
-                    child: TweenAnimationBuilder<double>(
-                      key: ValueKey<int>(e.id),
-                      tween: Tween<double>(begin: 0, end: 1),
-                      duration: Duration(milliseconds: e.long ? 650 : 420),
-                      curve: Curves.easeOut,
-                      builder: (_, t, __) => Opacity(
-                        opacity: 1 - t,
-                        child: Transform.scale(
-                          scale: .5 + .7 * t,
-                          child: Container(
-                            width: _radius * 2,
-                            height: _radius * 2,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: _Ui.accent.withValues(alpha: .16),
-                              border: Border.all(
-                                color: _Ui.accent,
-                                width: e.long ? 3 : 2,
-                              ),
+      child: IgnorePointer(
+        child: ValueListenableBuilder<_PulseEvent?>(
+          valueListenable: events,
+          builder: (_, e, __) {
+            if (e == null) return const SizedBox.shrink();
+            return Stack(
+              children: [
+                Positioned(
+                  left: e.offset.dx - _radius,
+                  top: e.offset.dy - _radius,
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey<int>(e.id),
+                    tween: Tween<double>(begin: 0, end: 1),
+                    duration: Duration(milliseconds: e.long ? 650 : 420),
+                    curve: Curves.easeOut,
+                    builder: (_, t, __) => Opacity(
+                      opacity: 1 - t,
+                      child: Transform.scale(
+                        scale: .5 + .7 * t,
+                        child: Container(
+                          width: _radius * 2,
+                          height: _radius * 2,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: _Ui.accent.withValues(alpha: .16),
+                            border: Border.all(
+                              color: _Ui.accent,
+                              width: e.long ? 3 : 2,
                             ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ],
-              );
-            },
-          ),
+                ),
+              ],
+            );
+          },
         ),
-      );
+      ),
+    );
   }
 }
 
@@ -673,7 +710,8 @@ class _ModeLabel extends StatelessWidget {
         const SizedBox(width: 5),
         Text(
           label,
-          style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600),
+          style: TextStyle(
+              color: color, fontSize: 11, fontWeight: FontWeight.w600),
         ),
       ],
     );
@@ -714,7 +752,8 @@ class _StatusBadge extends StatelessWidget {
                 Container(
                   width: 6,
                   height: 6,
-                  decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                  decoration:
+                      BoxDecoration(color: color, shape: BoxShape.circle),
                 ),
                 const SizedBox(width: 6),
                 Text(
@@ -753,7 +792,9 @@ class _PillButton extends StatelessWidget {
   Widget build(BuildContext context) => Tooltip(
         message: label,
         child: AnimatedOpacity(
-          duration: MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 150),
+          duration: MediaQuery.of(context).disableAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 150),
           opacity: onPressed == null ? .4 : 1,
           child: Material(
             color: _Ui.surfaceHigh,
@@ -879,7 +920,8 @@ class _CameraPip extends StatelessWidget {
           decoration: BoxDecoration(
             color: _Ui.surface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: _Ui.accent.withValues(alpha: .7), width: 1.2),
+            border:
+                Border.all(color: _Ui.accent.withValues(alpha: .7), width: 1.2),
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(
@@ -929,12 +971,16 @@ class _CameraPip extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Colors.transparent, _Ui.background.withValues(alpha: .8)],
+                      colors: [
+                        Colors.transparent,
+                        _Ui.background.withValues(alpha: .8)
+                      ],
                     ),
                   ),
                   child: const Row(
                     children: [
-                      Icon(Icons.open_in_full_rounded, size: 12, color: _Ui.text),
+                      Icon(Icons.open_in_full_rounded,
+                          size: 12, color: _Ui.text),
                       SizedBox(width: 5),
                       Text(
                         'Tap to expand',
@@ -962,7 +1008,8 @@ class _CameraPip extends StatelessWidget {
                         color: _Ui.background.withValues(alpha: .7),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.close_rounded, size: 15, color: _Ui.text),
+                      child: const Icon(Icons.close_rounded,
+                          size: 15, color: _Ui.text),
                     ),
                   ),
                 ),
@@ -974,7 +1021,8 @@ class _CameraPip extends StatelessWidget {
 }
 
 class _WaitingOverlay extends StatelessWidget {
-  const _WaitingOverlay({super.key, required this.connected, required this.camera});
+  const _WaitingOverlay(
+      {super.key, required this.connected, required this.camera});
   final ValueListenable<bool> connected;
   final bool camera;
 
@@ -989,7 +1037,9 @@ class _WaitingOverlay extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                camera ? Icons.videocam_outlined : Icons.desktop_windows_outlined,
+                camera
+                    ? Icons.videocam_outlined
+                    : Icons.desktop_windows_outlined,
                 size: 34,
                 color: _Ui.muted,
               ),
@@ -1014,7 +1064,8 @@ class _WaitingOverlay extends StatelessWidget {
               const SizedBox(
                 width: 20,
                 height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2, color: _Ui.accent),
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, color: _Ui.accent),
               ),
             ],
           ),
@@ -1031,7 +1082,8 @@ class _EndSessionDialog extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: const Text(
           'End this session?',
-          style: TextStyle(color: _Ui.text, fontSize: 18, fontWeight: FontWeight.w700),
+          style: TextStyle(
+              color: _Ui.text, fontSize: 18, fontWeight: FontWeight.w700),
         ),
         content: const Text(
           'The remote connection will close and you will stop seeing the device.',
@@ -1040,7 +1092,8 @@ class _EndSessionDialog extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Stay connected', style: TextStyle(color: _Ui.muted)),
+            child: const Text('Stay connected',
+                style: TextStyle(color: _Ui.muted)),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
@@ -1078,7 +1131,8 @@ class _TypeTextDialogState extends State<_TypeTextDialog> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: const Text(
           'Type on remote device',
-          style: TextStyle(color: _Ui.text, fontSize: 18, fontWeight: FontWeight.w700),
+          style: TextStyle(
+              color: _Ui.text, fontSize: 18, fontWeight: FontWeight.w700),
         ),
         content: TextField(
           controller: _controller,
@@ -1119,7 +1173,6 @@ class _TypeTextDialogState extends State<_TypeTextDialog> {
       );
 }
 
-
 class _LiveLocationDialog extends StatelessWidget {
   const _LiveLocationDialog({required this.location});
   final ValueListenable<LiveLocation?> location;
@@ -1128,7 +1181,8 @@ class _LiveLocationDialog extends StatelessWidget {
   Widget build(BuildContext context) => AlertDialog(
         title: const Text('Live device location'),
         content: SizedBox(
-          width: math.min(MediaQuery.sizeOf(context).width * .82, 420).toDouble(),
+          width:
+              math.min(MediaQuery.sizeOf(context).width * .82, 420).toDouble(),
           child: ValueListenableBuilder<LiveLocation?>(
             valueListenable: location,
             builder: (_, fix, __) {
@@ -1142,19 +1196,37 @@ class _LiveLocationDialog extends StatelessWidget {
                   ]),
                 );
               }
-              final updated = DateTime.fromMillisecondsSinceEpoch(fix.timestamp).toLocal();
-              return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                _LiveLocationMap(location: fix),
-                const SizedBox(height: 10),
-                Text(fix.lastKnown ? 'Last known location' : 'Current location', style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text('Accuracy ±${fix.accuracy.round()} m', style: const TextStyle(fontSize: 12)),
-                Text('${fix.latitude.toStringAsFixed(6)}, ${fix.longitude.toStringAsFixed(6)}', style: const TextStyle(fontSize: 12)),
-                Text('Updated ${TimeOfDay.fromDateTime(updated).format(context)}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-              ]);
+              final updated =
+                  DateTime.fromMillisecondsSinceEpoch(fix.timestamp).toLocal();
+              return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _LiveLocationMap(location: fix),
+                    const SizedBox(height: 10),
+                    Text(
+                        fix.lastKnown
+                            ? 'Last known location'
+                            : 'Current location',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text('Accuracy ±${fix.accuracy.round()} m',
+                        style: const TextStyle(fontSize: 12)),
+                    Text(
+                        '${fix.latitude.toStringAsFixed(6)}, ${fix.longitude.toStringAsFixed(6)}',
+                        style: const TextStyle(fontSize: 12)),
+                    Text(
+                        'Updated ${TimeOfDay.fromDateTime(updated).format(context)}',
+                        style:
+                            const TextStyle(fontSize: 12, color: Colors.grey)),
+                  ]);
             },
           ),
         ),
-        actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close'))],
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Close'))
+        ],
       );
 }
 
@@ -1166,10 +1238,14 @@ class _LiveLocationMap extends StatelessWidget {
   Widget build(BuildContext context) {
     const zoom = 15, tileSize = 256.0;
     final scale = math.pow(2.0, zoom).toDouble();
-    final lat = location.latitude.clamp(-85.05112878, 85.05112878).toDouble() * math.pi / 180;
-    final longitude = location.longitude.clamp(-179.999999, 179.999999).toDouble();
+    final lat = location.latitude.clamp(-85.05112878, 85.05112878).toDouble() *
+        math.pi /
+        180;
+    final longitude =
+        location.longitude.clamp(-179.999999, 179.999999).toDouble();
     final worldX = (longitude + 180) / 360 * scale;
-    final worldY = (1 - math.log(math.tan(lat) + 1 / math.cos(lat)) / math.pi) / 2 * scale;
+    final worldY =
+        (1 - math.log(math.tan(lat) + 1 / math.cos(lat)) / math.pi) / 2 * scale;
     final tileX = worldX.floor(), tileY = worldY.floor();
     final px = (worldX - tileX) * tileSize, py = (worldY - tileY) * tileSize;
     final centerX = tileSize + px, centerY = tileSize + py;
@@ -1200,11 +1276,14 @@ class _LiveLocationMap extends StatelessWidget {
                           child: Image.network(
                             'https://tile.openstreetmap.org/$zoom/${((tileX + x) % scale.toInt() + scale.toInt()) % scale.toInt()}/${(tileY + y).clamp(0, scale.toInt() - 1)}.png',
                             fit: BoxFit.cover,
-                            headers: const {'User-Agent': 'RDesk/0.1.0 (+https://github.com/abdullahalhossain-bd/rdesk)'},
-                            errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFFE8E5DD)),
+                            headers: const {
+                              'User-Agent':
+                                  'RDesk/0.1.0 (+https://github.com/abdullahalhossain-bd/rdesk)'
+                            },
+                            errorBuilder: (_, __, ___) =>
+                                const ColoredBox(color: Color(0xFFE8E5DD)),
                           ),
                         ),
-
                   ]),
                 ),
               ),
@@ -1212,17 +1291,21 @@ class _LiveLocationMap extends StatelessWidget {
             const Center(
               child: Padding(
                 padding: EdgeInsets.only(bottom: 18),
-                child: Icon(Icons.location_on, color: Color(0xFFD84343), size: 38),
+                child:
+                    Icon(Icons.location_on, color: Color(0xFFD84343), size: 38),
               ),
             ),
             const Positioned(
               right: 6,
               bottom: 5,
               child: DecoratedBox(
-                decoration: BoxDecoration(color: Colors.white70, borderRadius: BorderRadius.all(Radius.circular(4))),
+                decoration: BoxDecoration(
+                    color: Colors.white70,
+                    borderRadius: BorderRadius.all(Radius.circular(4))),
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                  child: Text('© OpenStreetMap contributors', style: TextStyle(color: Colors.black87, fontSize: 9)),
+                  child: Text('© OpenStreetMap contributors',
+                      style: TextStyle(color: Colors.black87, fontSize: 9)),
                 ),
               ),
             ),

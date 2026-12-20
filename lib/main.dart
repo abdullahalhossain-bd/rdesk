@@ -33,34 +33,49 @@ ThemeData _rdeskTheme(Brightness brightness) {
     outlineVariant: dark ? const Color(0xFF2A3933) : const Color(0xFFDFE7E2),
     error: dark ? const Color(0xFFE17878) : const Color(0xFFB4232F),
     primaryContainer: dark ? const Color(0xFF173B2F) : const Color(0xFFDDF5E9),
-    onPrimaryContainer: dark ? const Color(0xFFC7F7E2) : const Color(0xFF0C402C),
-    surfaceContainerLowest: dark ? const Color(0xFF0D1412) : const Color(0xFFFFFFFF),
-    surfaceContainerLow: dark ? const Color(0xFF121B19) : const Color(0xFFF7FAF8),
+    onPrimaryContainer:
+        dark ? const Color(0xFFC7F7E2) : const Color(0xFF0C402C),
+    surfaceContainerLowest:
+        dark ? const Color(0xFF0D1412) : const Color(0xFFFFFFFF),
+    surfaceContainerLow:
+        dark ? const Color(0xFF121B19) : const Color(0xFFF7FAF8),
     surfaceContainer: dark ? const Color(0xFF17211E) : const Color(0xFFEFF4F1),
-    surfaceContainerHigh: dark ? const Color(0xFF1D2924) : const Color(0xFFE7EFEB),
-    surfaceContainerHighest: dark ? const Color(0xFF26332D) : const Color(0xFFDFE8E3),
+    surfaceContainerHigh:
+        dark ? const Color(0xFF1D2924) : const Color(0xFFE7EFEB),
+    surfaceContainerHighest:
+        dark ? const Color(0xFF26332D) : const Color(0xFFDFE8E3),
   );
   final outline = scheme.outlineVariant;
-  final textTheme = base.textTheme.apply(
-    bodyColor: scheme.onSurface,
-    displayColor: scheme.onSurface,
-    fontFamily: 'Roboto',
-  ).copyWith(
-    displayLarge: base.textTheme.displayLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -1.5),
-    headlineLarge: base.textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -1.1),
-    headlineMedium: base.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -.8),
-    headlineSmall: base.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -.6),
-    titleLarge: base.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -.25),
-    titleMedium: base.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-    bodyLarge: base.textTheme.bodyLarge?.copyWith(height: 1.45),
-    bodyMedium: base.textTheme.bodyMedium?.copyWith(height: 1.45),
-    labelLarge: base.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-  );
+  final textTheme = base.textTheme
+      .apply(
+        bodyColor: scheme.onSurface,
+        displayColor: scheme.onSurface,
+        fontFamily: 'Roboto',
+      )
+      .copyWith(
+        displayLarge: base.textTheme.displayLarge
+            ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -1.5),
+        headlineLarge: base.textTheme.headlineLarge
+            ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -1.1),
+        headlineMedium: base.textTheme.headlineMedium
+            ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -.8),
+        headlineSmall: base.textTheme.headlineSmall
+            ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -.6),
+        titleLarge: base.textTheme.titleLarge
+            ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -.25),
+        titleMedium:
+            base.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+        bodyLarge: base.textTheme.bodyLarge?.copyWith(height: 1.45),
+        bodyMedium: base.textTheme.bodyMedium?.copyWith(height: 1.45),
+        labelLarge:
+            base.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+      );
 
   return base.copyWith(
     colorScheme: scheme,
     textTheme: textTheme,
-    scaffoldBackgroundColor: dark ? RDeskTokens.background : const Color(0xFFF3F7F5),
+    scaffoldBackgroundColor:
+        dark ? RDeskTokens.background : const Color(0xFFF3F7F5),
     canvasColor: dark ? RDeskTokens.background : const Color(0xFFF3F7F5),
     visualDensity: VisualDensity.standard,
     appBarTheme: AppBarTheme(
@@ -76,12 +91,23 @@ ThemeData _rdeskTheme(Brightness brightness) {
       fillColor: scheme.surfaceContainerHigh,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       labelStyle: TextStyle(color: scheme.onSurfaceVariant),
-      hintStyle: TextStyle(color: scheme.onSurfaceVariant.withValues(alpha: .82)),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: outline)),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: outline)),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: scheme.primary, width: 1.6)),
-      errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: scheme.error)),
-      focusedErrorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: scheme.error, width: 1.6)),
+      hintStyle:
+          TextStyle(color: scheme.onSurfaceVariant.withValues(alpha: .82)),
+      border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: outline)),
+      enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: outline)),
+      focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: scheme.primary, width: 1.6)),
+      errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: scheme.error)),
+      focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: scheme.error, width: 1.6)),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -122,14 +148,20 @@ ThemeData _rdeskTheme(Brightness brightness) {
       indicatorColor: scheme.primary.withValues(alpha: dark ? .17 : .13),
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-        fontSize: 11,
-        fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
-        color: states.contains(WidgetState.selected) ? scheme.primary : scheme.onSurfaceVariant,
-      )),
+            fontSize: 11,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w700
+                : FontWeight.w500,
+            color: states.contains(WidgetState.selected)
+                ? scheme.primary
+                : scheme.onSurfaceVariant,
+          )),
       iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-        size: 22,
-        color: states.contains(WidgetState.selected) ? scheme.primary : scheme.onSurfaceVariant,
-      )),
+            size: 22,
+            color: states.contains(WidgetState.selected)
+                ? scheme.primary
+                : scheme.onSurfaceVariant,
+          )),
     ),
     navigationRailTheme: NavigationRailThemeData(
       backgroundColor: scheme.surface,
@@ -137,9 +169,14 @@ ThemeData _rdeskTheme(Brightness brightness) {
       minWidth: 80,
       groupAlignment: -.82,
       selectedIconTheme: IconThemeData(color: scheme.primary, size: 23),
-      unselectedIconTheme: IconThemeData(color: scheme.onSurfaceVariant, size: 22),
-      selectedLabelTextStyle: TextStyle(color: scheme.primary, fontSize: 11, fontWeight: FontWeight.w700),
-      unselectedLabelTextStyle: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, fontWeight: FontWeight.w500),
+      unselectedIconTheme:
+          IconThemeData(color: scheme.onSurfaceVariant, size: 22),
+      selectedLabelTextStyle: TextStyle(
+          color: scheme.primary, fontSize: 11, fontWeight: FontWeight.w700),
+      unselectedLabelTextStyle: TextStyle(
+          color: scheme.onSurfaceVariant,
+          fontSize: 11,
+          fontWeight: FontWeight.w500),
     ),
     listTileTheme: ListTileThemeData(
       iconColor: scheme.onSurfaceVariant,
@@ -151,7 +188,8 @@ ThemeData _rdeskTheme(Brightness brightness) {
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: scheme.surfaceContainerHigh,
-      contentTextStyle: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.w500),
+      contentTextStyle:
+          TextStyle(color: scheme.onSurface, fontWeight: FontWeight.w500),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
     dialogTheme: DialogThemeData(
@@ -164,7 +202,8 @@ ThemeData _rdeskTheme(Brightness brightness) {
       backgroundColor: scheme.surfaceContainer,
       modalBackgroundColor: scheme.surfaceContainer,
       surfaceTintColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
     ),
   );
 }
@@ -186,7 +225,8 @@ Future<void> main() async {
     };
 
     ui.PlatformDispatcher.instance.onError = (error, stack) {
-      unawaited(appState.recordCrash(error, stack, source: 'Platform dispatcher'));
+      unawaited(
+          appState.recordCrash(error, stack, source: 'Platform dispatcher'));
       return true;
     };
 
@@ -195,7 +235,8 @@ Future<void> main() async {
   }, (error, stack) {
     final current = state;
     if (current != null) {
-      unawaited(current.recordCrash(error, stack, source: 'Uncaught async zone'));
+      unawaited(
+          current.recordCrash(error, stack, source: 'Uncaught async zone'));
     }
   });
 }
@@ -211,9 +252,10 @@ class RdeskApp extends StatelessWidget {
         theme: _rdeskTheme(Brightness.light),
         darkTheme: _rdeskTheme(Brightness.dark),
         themeMode: ThemeMode.dark,
-        builder: (context, child) => Stack(children: [child!, Overlays(state: state)]),
+        builder: (context, child) =>
+            Stack(children: [child!, Overlays(state: state)]),
         routes: {'/active': (_) => ActiveSessionPage(state: state)},
-      home: Shell(state: state),
+        home: Shell(state: state),
       );
 }
 
@@ -232,7 +274,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.state.notices.listen((n) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(n)));
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(n)));
     });
   }
 
@@ -270,7 +313,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           transitionBuilder: (child, animation) => FadeTransition(
             opacity: animation,
             child: SlideTransition(
-              position: Tween<Offset>(begin: const Offset(0, .012), end: Offset.zero).animate(animation),
+              position:
+                  Tween<Offset>(begin: const Offset(0, .012), end: Offset.zero)
+                      .animate(animation),
               child: child,
             ),
           ),
@@ -292,23 +337,48 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                                 width: 42,
                                 height: 42,
                                 decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.primary.withValues(alpha: .13),
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .primary
+                                      .withValues(alpha: .13),
                                   borderRadius: BorderRadius.circular(14),
                                 ),
-                                child: Icon(Icons.desktop_windows_rounded, color: Theme.of(context).colorScheme.primary, size: 23),
+                                child: Icon(Icons.desktop_windows_rounded,
+                                    color:
+                                        Theme.of(context).colorScheme.primary,
+                                    size: 23),
                               ),
                             ),
                             Expanded(
                               child: NavigationRail(
                                 selectedIndex: _i,
-                                onDestinationSelected: (index) => setState(() => _i = index),
+                                onDestinationSelected: (index) =>
+                                    setState(() => _i = index),
                                 labelType: NavigationRailLabelType.all,
                                 destinations: const [
-                                  NavigationRailDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard_rounded), label: Text('Home')),
-                                  NavigationRailDestination(icon: Icon(Icons.devices_outlined), selectedIcon: Icon(Icons.devices_rounded), label: Text('Devices')),
-                                  NavigationRailDestination(icon: Icon(Icons.monitor_heart_outlined), selectedIcon: Icon(Icons.monitor_heart_rounded), label: Text('Session')),
-                                  NavigationRailDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder_rounded), label: Text('Files')),
-                                  NavigationRailDestination(icon: Icon(Icons.grid_view_rounded), selectedIcon: Icon(Icons.grid_view_rounded), label: Text('More')),
+                                  NavigationRailDestination(
+                                      icon: Icon(Icons.dashboard_outlined),
+                                      selectedIcon:
+                                          Icon(Icons.dashboard_rounded),
+                                      label: Text('Home')),
+                                  NavigationRailDestination(
+                                      icon: Icon(Icons.devices_outlined),
+                                      selectedIcon: Icon(Icons.devices_rounded),
+                                      label: Text('Devices')),
+                                  NavigationRailDestination(
+                                      icon: Icon(Icons.monitor_heart_outlined),
+                                      selectedIcon:
+                                          Icon(Icons.monitor_heart_rounded),
+                                      label: Text('Session')),
+                                  NavigationRailDestination(
+                                      icon: Icon(Icons.folder_outlined),
+                                      selectedIcon: Icon(Icons.folder_rounded),
+                                      label: Text('Files')),
+                                  NavigationRailDestination(
+                                      icon: Icon(Icons.grid_view_rounded),
+                                      selectedIcon:
+                                          Icon(Icons.grid_view_rounded),
+                                      label: Text('More')),
                                 ],
                               ),
                             ),
@@ -316,7 +386,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                           ],
                         ),
                       ),
-                      VerticalDivider(width: 1, color: Theme.of(context).colorScheme.outlineVariant),
+                      VerticalDivider(
+                          width: 1,
+                          color: Theme.of(context).colorScheme.outlineVariant),
                       Expanded(child: page),
                     ],
                   )
@@ -328,11 +400,26 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                   selectedIndex: _i,
                   onDestinationSelected: (index) => setState(() => _i = index),
                   destinations: const [
-                    NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard_rounded), label: 'Home'),
-                    NavigationDestination(icon: Icon(Icons.devices_outlined), selectedIcon: Icon(Icons.devices_rounded), label: 'Devices'),
-                    NavigationDestination(icon: Icon(Icons.monitor_heart_outlined), selectedIcon: Icon(Icons.monitor_heart_rounded), label: 'Session'),
-                    NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder_rounded), label: 'Files'),
-                    NavigationDestination(icon: Icon(Icons.grid_view_rounded), selectedIcon: Icon(Icons.grid_view_rounded), label: 'More'),
+                    NavigationDestination(
+                        icon: Icon(Icons.dashboard_outlined),
+                        selectedIcon: Icon(Icons.dashboard_rounded),
+                        label: 'Home'),
+                    NavigationDestination(
+                        icon: Icon(Icons.devices_outlined),
+                        selectedIcon: Icon(Icons.devices_rounded),
+                        label: 'Devices'),
+                    NavigationDestination(
+                        icon: Icon(Icons.monitor_heart_outlined),
+                        selectedIcon: Icon(Icons.monitor_heart_rounded),
+                        label: 'Session'),
+                    NavigationDestination(
+                        icon: Icon(Icons.folder_outlined),
+                        selectedIcon: Icon(Icons.folder_rounded),
+                        label: 'Files'),
+                    NavigationDestination(
+                        icon: Icon(Icons.grid_view_rounded),
+                        selectedIcon: Icon(Icons.grid_view_rounded),
+                        label: 'More'),
                   ],
                 ),
         );
@@ -368,17 +455,22 @@ class Overlays extends StatelessWidget {
                       color: Theme.of(context).colorScheme.errorContainer,
                       elevation: 8,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 8),
                         child: Row(
                           children: [
                             Icon(Icons.warning_amber_rounded,
-                              color: Theme.of(context).colorScheme.onErrorContainer),
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onErrorContainer),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 'UNATTENDED ACCESS ACTIVE · ${formatId(activePeer.id)}',
                                 style: TextStyle(
-                                  color: Theme.of(context).colorScheme.onErrorContainer,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onErrorContainer,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 12,
                                 ),
@@ -387,10 +479,12 @@ class Overlays extends StatelessWidget {
                             TextButton(
                               onPressed: state.stopUnattendedAccess,
                               child: Text('STOP ACCESS',
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.onErrorContainer,
-                                  fontWeight: FontWeight.w900,
-                                )),
+                                  style: TextStyle(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onErrorContainer,
+                                    fontWeight: FontWeight.w900,
+                                  )),
                             ),
                           ],
                         ),
@@ -407,7 +501,9 @@ class Overlays extends StatelessWidget {
                         margin: const EdgeInsets.all(24),
                         child: Padding(
                           padding: const EdgeInsets.all(20),
-                          child: r != null ? IncomingCard(state: state, req: r) : PairCard(state: state, p: p!),
+                          child: r != null
+                              ? IncomingCard(state: state, req: r)
+                              : PairCard(state: state, p: p!),
                         ),
                       ),
                     ),
@@ -424,17 +520,26 @@ class PairCard extends StatelessWidget {
   final AppState state;
   final PairPrompt p;
   @override
-  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('Pair with ${formatId(p.peerId)}?', style: Theme.of(context).textTheme.titleLarge),
+  Widget build(BuildContext context) =>
+      Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('Pair with ${formatId(p.peerId)}?',
+            style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 12),
         const Text('Both screens must show the same number:'),
-        Text(p.sas, style: const TextStyle(fontSize: 40, letterSpacing: 6, fontWeight: FontWeight.bold)),
-        const Text('If the numbers differ, tap "Different" - someone may be intercepting.',
+        Text(p.sas,
+            style: const TextStyle(
+                fontSize: 40, letterSpacing: 6, fontWeight: FontWeight.bold)),
+        const Text(
+            'If the numbers differ, tap "Different" - someone may be intercepting.',
             textAlign: TextAlign.center),
         const SizedBox(height: 12),
         Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-          TextButton(onPressed: () => state.answerPair(false), child: const Text('Different')),
-          FilledButton(onPressed: () => state.answerPair(true), child: const Text('Same')),
+          TextButton(
+              onPressed: () => state.answerPair(false),
+              child: const Text('Different')),
+          FilledButton(
+              onPressed: () => state.answerPair(true),
+              child: const Text('Same')),
         ]),
       ]);
 }
@@ -449,7 +554,8 @@ class IncomingCard extends StatefulWidget {
 
 class _IncomingCardState extends State<IncomingCard> {
   late final Set<String> _caps = {...widget.req.caps};
-  late bool _rememberCamera = widget.state.hasCameraConsent(widget.req.fromId, widget.req.fromPub);
+  late bool _rememberCamera =
+      widget.state.hasCameraConsent(widget.req.fromId, widget.req.fromPub);
   static const _label = {
     'view': 'See my screen',
     'control': 'Control my device',
@@ -461,52 +567,70 @@ class _IncomingCardState extends State<IncomingCard> {
   @override
   Widget build(BuildContext context) {
     final r = widget.req;
-    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Incoming connection', style: Theme.of(context).textTheme.titleLarge),
-      const SizedBox(height: 8),
-      Text('Device ${formatId(r.fromId)}', style: const TextStyle(fontSize: 18)),
-      Text(r.trusted ? 'Paired device' : 'Not paired - only accept if you know this device',
-          style: TextStyle(color: r.trusted ? Colors.green : Colors.orange)),
-      if (r.caps.contains('control') && !widget.state.accessibilityOn)
-        const Padding(
-          padding: EdgeInsets.only(top: 8),
-          child: Text('Remote control needs the RDesk Accessibility service (Security tab). '
-              'Without it the viewer can only watch.'),
-        ),
-      const SizedBox(height: 8),
-      if (r.caps.contains('camera'))
-        const Padding(
-          padding: EdgeInsets.only(bottom: 8),
-          child: Text('Camera use remains visible on this device through Android privacy indicators and the RDesk active-session status. You can stop it at any time.'),
-        ),
-      for (final c in r.caps)
-        CheckboxListTile(
-          dense: true,
-          value: _caps.contains(c),
-          title: Text(_label[c] ?? c),
-          onChanged: (v) => setState(() {
-            if (v == true) {
-              _caps.add(c);
-            } else {
-              _caps.remove(c);
-            }
-          }),
-        ),
-      if (r.caps.contains('camera') && r.trusted)
-        CheckboxListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          value: _rememberCamera,
-          title: const Text('Remember camera permission for this paired device'),
-          subtitle: const Text('Future camera requests still require tapping Accept. You can revoke this anytime in Security.'),
-          onChanged: (v) => setState(() => _rememberCamera = v ?? false),
-        ),
-      Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-        TextButton(onPressed: widget.state.rejectIncoming, child: const Text('Reject')),
-        FilledButton(
-            onPressed: _caps.isEmpty ? null : () => widget.state.acceptIncoming(_caps.toList(), rememberCamera: _rememberCamera),
-            child: const Text('Accept')),
-      ]),
-    ]);
+    return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Incoming connection',
+              style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          Text('Device ${formatId(r.fromId)}',
+              style: const TextStyle(fontSize: 18)),
+          Text(
+              r.trusted
+                  ? 'Paired device'
+                  : 'Not paired - only accept if you know this device',
+              style:
+                  TextStyle(color: r.trusted ? Colors.green : Colors.orange)),
+          if (r.caps.contains('control') && !widget.state.accessibilityOn)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                  'Remote control needs the RDesk Accessibility service (Security tab). '
+                  'Without it the viewer can only watch.'),
+            ),
+          const SizedBox(height: 8),
+          if (r.caps.contains('camera'))
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text(
+                  'Camera use remains visible on this device through Android privacy indicators and the RDesk active-session status. You can stop it at any time.'),
+            ),
+          for (final c in r.caps)
+            CheckboxListTile(
+              dense: true,
+              value: _caps.contains(c),
+              title: Text(_label[c] ?? c),
+              onChanged: (v) => setState(() {
+                if (v == true) {
+                  _caps.add(c);
+                } else {
+                  _caps.remove(c);
+                }
+              }),
+            ),
+          if (r.caps.contains('camera') && r.trusted)
+            CheckboxListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              value: _rememberCamera,
+              title: const Text(
+                  'Remember camera permission for this paired device'),
+              subtitle: const Text(
+                  'Future camera requests still require tapping Accept. You can revoke this anytime in Security.'),
+              onChanged: (v) => setState(() => _rememberCamera = v ?? false),
+            ),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton(
+                onPressed: widget.state.rejectIncoming,
+                child: const Text('Reject')),
+            FilledButton(
+                onPressed: _caps.isEmpty
+                    ? null
+                    : () => widget.state.acceptIncoming(_caps.toList(),
+                        rememberCamera: _rememberCamera),
+                child: const Text('Accept')),
+          ]),
+        ]);
   }
 }

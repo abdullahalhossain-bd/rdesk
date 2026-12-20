@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:convert';
 
@@ -70,7 +69,9 @@ class SignalingClient {
 
       _subscription = ch.stream.listen(
         (raw) {
-          _handleMessage(raw, ch, ready, fail, (next) { stage = next; });
+          _handleMessage(raw, ch, ready, fail, (next) {
+            stage = next;
+          });
         },
         onDone: () => fail(StateError('WebSocket connection closed')),
         onError: (Object error) => fail(error),
@@ -160,14 +161,13 @@ class SignalingClient {
         case 'ready':
           final id = m['deviceId'];
 
-          if (!isValidDeviceIdentity(id, identity.pub) || id != identity.deviceId) {
+          if (!isValidDeviceIdentity(id, identity.pub) ||
+              id != identity.deviceId) {
             throw StateError('Invalid server device ID');
           }
 
           deviceId = id;
-          turn = m['turn'] is Map<String, dynamic>
-              ? m['turn'] as Json
-              : null;
+          turn = m['turn'] is Map<String, dynamic> ? m['turn'] as Json : null;
 
           _closed = false;
           _connecting = false;
@@ -179,9 +179,7 @@ class SignalingClient {
           break;
 
         case 'turn':
-          turn = m['turn'] is Map<String, dynamic>
-              ? m['turn'] as Json
-              : null;
+          turn = m['turn'] is Map<String, dynamic> ? m['turn'] as Json : null;
           break;
 
         case 'error':
@@ -245,11 +243,9 @@ class SignalingClient {
   void accept(String sid, List<String> caps) =>
       send({'t': 'session.accept', 'sessionId': sid, 'caps': caps});
 
-  void reject(String sid) =>
-      send({'t': 'session.reject', 'sessionId': sid});
+  void reject(String sid) => send({'t': 'session.reject', 'sessionId': sid});
 
-  void endSession(String sid) =>
-      send({'t': 'session.end', 'sessionId': sid});
+  void endSession(String sid) => send({'t': 'session.end', 'sessionId': sid});
 
   void sendIce(String sid, String cand, String? mid, int? idx) {
     send({

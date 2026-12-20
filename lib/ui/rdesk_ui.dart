@@ -87,7 +87,8 @@ class RDeskPageHeader extends StatelessWidget {
     );
 
     return Padding(
-      padding: const EdgeInsets.only(top: RDeskTokens.space2, bottom: RDeskTokens.space6),
+      padding: const EdgeInsets.only(
+          top: RDeskTokens.space2, bottom: RDeskTokens.space6),
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (trailing == null) return heading;
@@ -106,7 +107,9 @@ class RDeskPageHeader extends StatelessWidget {
             children: [
               Expanded(child: heading),
               const SizedBox(width: 14),
-              Flexible(child: Align(alignment: Alignment.topRight, child: trailing!)),
+              Flexible(
+                  child:
+                      Align(alignment: Alignment.topRight, child: trailing!)),
             ],
           );
         },
@@ -136,10 +139,14 @@ class RDeskPanel extends StatelessWidget {
       margin: margin,
       padding: padding,
       decoration: BoxDecoration(
-        color: accent ? colors.primaryContainer.withValues(alpha: .34) : colors.surfaceContainer,
+        color: accent
+            ? colors.primaryContainer.withValues(alpha: .34)
+            : colors.surfaceContainer,
         borderRadius: BorderRadius.circular(RDeskTokens.radiusLarge),
         border: Border.all(
-          color: accent ? colors.primary.withValues(alpha: .48) : colors.outlineVariant.withValues(alpha: .72),
+          color: accent
+              ? colors.primary.withValues(alpha: .48)
+              : colors.outlineVariant.withValues(alpha: .72),
           width: accent ? 1.2 : 1,
         ),
         boxShadow: [
@@ -244,7 +251,8 @@ class RDeskEmptyState extends StatelessWidget {
       container: true,
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: RDeskTokens.space8, vertical: RDeskTokens.space8),
+          padding: const EdgeInsets.symmetric(
+              horizontal: RDeskTokens.space8, vertical: RDeskTokens.space8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -254,7 +262,8 @@ class RDeskEmptyState extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: colors.primary.withValues(alpha: .12),
                   borderRadius: BorderRadius.circular(21),
-                  border: Border.all(color: colors.primary.withValues(alpha: .20)),
+                  border:
+                      Border.all(color: colors.primary.withValues(alpha: .20)),
                 ),
                 child: Icon(icon, size: 30, color: colors.primary),
               ),
@@ -262,7 +271,10 @@ class RDeskEmptyState extends StatelessWidget {
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 8),
               ConstrainedBox(
@@ -290,7 +302,10 @@ class RDeskEmptyState extends StatelessWidget {
 
 /// Keeps dashboard and settings content aligned on phones, tablets and desktop.
 class RDeskPageBody extends StatelessWidget {
-  const RDeskPageBody({super.key, required this.child, this.maxWidth = RDeskTokens.pageMaxWidth});
+  const RDeskPageBody(
+      {super.key,
+      required this.child,
+      this.maxWidth = RDeskTokens.pageMaxWidth});
   final Widget child;
   final double maxWidth;
 

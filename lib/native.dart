@@ -7,27 +7,35 @@ class Native {
   static const _ch = MethodChannel('rdesk/native');
   static const _location = EventChannel('rdesk/location');
 
-  static Stream<Map<String, dynamic>> get locationUpdates =>
-      _location.receiveBroadcastStream().where((event) => event is Map)
-          .map((event) => Map<String, dynamic>.from(event as Map));
+  static Stream<Map<String, dynamic>> get locationUpdates => _location
+      .receiveBroadcastStream()
+      .where((event) => event is Map)
+      .map((event) => Map<String, dynamic>.from(event as Map));
 
   static Future<bool> requestTrustedPermissions(List<String> caps) async {
     if (!_ok) return true;
-    return await _ch.invokeMethod<bool>('requestTrustedPermissions', {'camera': caps.contains('camera'), 'location': caps.contains('location'), 'audio': caps.contains('audio')}) ?? false;
+    return await _ch.invokeMethod<bool>('requestTrustedPermissions', {
+          'camera': caps.contains('camera'),
+          'location': caps.contains('location'),
+          'audio': caps.contains('audio')
+        }) ??
+        false;
   }
 
   /// Checks already-granted Android permissions without showing a system prompt.
   static Future<bool> trustedPermissionsGranted(List<String> caps) async {
     if (!_ok) return true;
     return await _ch.invokeMethod<bool>('trustedPermissionsGranted', {
-      'camera': caps.contains('camera'),
-      'location': caps.contains('location'),
-      'audio': caps.contains('audio'),
-    }) ?? false;
+          'camera': caps.contains('camera'),
+          'location': caps.contains('location'),
+          'audio': caps.contains('audio'),
+        }) ??
+        false;
   }
 
   static Future<void> startLocationSharing() async {
-    if (!_ok) throw UnsupportedError('Live location sharing is currently Android-only');
+    if (!_ok)
+      throw UnsupportedError('Live location sharing is currently Android-only');
     await _ch.invokeMethod('startLocationSharing');
   }
 
@@ -36,8 +44,10 @@ class Native {
   }
 
   static Future<void> setMicrophoneSharing(bool enabled) async {
-    if (_ok) await _ch.invokeMethod('setMicrophoneSharing', {'enabled': enabled});
+    if (_ok)
+      await _ch.invokeMethod('setMicrophoneSharing', {'enabled': enabled});
   }
+
   static bool get _ok => Platform.isAndroid;
 
   static Future<bool> accessibilityEnabled() async =>
@@ -61,8 +71,10 @@ class Native {
   }
 
   static Future<bool> tap(double x, double y) => _call('tap', {'x': x, 'y': y});
-  static Future<bool> longPress(double x, double y) => _call('longPress', {'x': x, 'y': y});
-  static Future<bool> swipe(double x1, double y1, double x2, double y2, int ms) =>
+  static Future<bool> longPress(double x, double y) =>
+      _call('longPress', {'x': x, 'y': y});
+  static Future<bool> swipe(
+          double x1, double y1, double x2, double y2, int ms) =>
       _call('swipe', {'x1': x1, 'y1': y1, 'x2': x2, 'y2': y2, 'ms': ms});
   static Future<bool> nav(String a) => _call('nav', {'a': a});
   static Future<bool> text(String s) => _call('text', {'s': s});

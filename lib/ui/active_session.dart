@@ -28,12 +28,14 @@ class ActiveSessionPage extends StatelessWidget {
                       RDeskPageHeader(
                         eyebrow: 'LIVE WORKSPACE',
                         title: 'Active session',
-                        subtitle: 'Connection health, sharing controls and transfer status.',
+                        subtitle:
+                            'Connection health, sharing controls and transfer status.',
                       ),
                       RDeskEmptyState(
                         icon: Icons.link_off_rounded,
                         title: 'No active session',
-                        message: 'When a remote session starts, its connection, camera, location, voice and file controls will appear here.',
+                        message:
+                            'When a remote session starts, its connection, camera, location, voice and file controls will appear here.',
                       ),
                     ],
                   ),
@@ -52,7 +54,9 @@ class ActiveSessionPage extends StatelessWidget {
                     RDeskPageHeader(
                       eyebrow: 'LIVE WORKSPACE / CONTROL',
                       title: 'Active session',
-                      subtitle: host != null ? 'This device is sharing with a remote controller.' : 'You are viewing a remote device.',
+                      subtitle: host != null
+                          ? 'This device is sharing with a remote controller.'
+                          : 'You are viewing a remote device.',
                       trailing: const RDeskStatusBadge(
                         label: 'SESSION OPEN',
                         color: RDeskTokens.accent,
@@ -70,15 +74,24 @@ class ActiveSessionPage extends StatelessWidget {
                             builder: (context, connected, _) => Row(
                               children: [
                                 Icon(
-                                  connected ? Icons.check_circle_rounded : Icons.sync_rounded,
-                                  color: connected ? colors.primary : RDeskTokens.warning,
+                                  connected
+                                      ? Icons.check_circle_rounded
+                                      : Icons.sync_rounded,
+                                  color: connected
+                                      ? colors.primary
+                                      : RDeskTokens.warning,
                                   size: 21,
                                 ),
                                 const SizedBox(width: 9),
                                 Expanded(
                                   child: Text(
-                                    connected ? 'Secure connection established' : 'Connecting to the remote device…',
-                                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                                    connected
+                                        ? 'Secure connection established'
+                                        : 'Connecting to the remote device…',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w800),
                                   ),
                                 ),
                               ],
@@ -89,11 +102,21 @@ class ActiveSessionPage extends StatelessWidget {
                             valueListenable: session.quality,
                             builder: (context, quality, _) => Text(
                               quality,
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: colors.onSurfaceVariant),
                             ),
                           ),
                           const SizedBox(height: 16),
-                          Text('APPROVED CAPABILITIES', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant, fontWeight: FontWeight.w800, letterSpacing: 1)),
+                          Text('APPROVED CAPABILITIES',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 1)),
                           const SizedBox(height: 9),
                           Wrap(
                             spacing: 8,
@@ -102,7 +125,9 @@ class ActiveSessionPage extends StatelessWidget {
                               for (final cap in session.caps)
                                 RDeskStatusBadge(
                                   label: cap.toUpperCase(),
-                                  color: cap == 'camera' ? RDeskTokens.warning : colors.primary,
+                                  color: cap == 'camera'
+                                      ? RDeskTokens.warning
+                                      : colors.primary,
                                   icon: _capIcon(cap),
                                 ),
                             ],
@@ -121,19 +146,27 @@ class ActiveSessionPage extends StatelessWidget {
                                 'Camera',
                                 trailing: RDeskStatusBadge(
                                   label: ready ? 'LIVE' : 'STOPPED',
-                                  color: ready ? RDeskTokens.danger : RDeskTokens.warning,
+                                  color: ready
+                                      ? RDeskTokens.danger
+                                      : RDeskTokens.warning,
                                   icon: Icons.videocam_rounded,
                                 ),
                               ),
                               Text(
-                                ready ? 'Camera stream is active. The Android privacy indicator remains visible.' : 'Camera is stopped or unavailable. Screen sharing can continue independently.',
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                                ready
+                                    ? 'Camera stream is active. The Android privacy indicator remains visible.'
+                                    : 'Camera is stopped or unavailable. Screen sharing can continue independently.',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: colors.onSurfaceVariant),
                               ),
                               const SizedBox(height: 12),
                               SizedBox(
                                 width: double.infinity,
                                 child: OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(foregroundColor: colors.error),
+                                  style: OutlinedButton.styleFrom(
+                                      foregroundColor: colors.error),
                                   onPressed: ready ? host.stopCamera : null,
                                   icon: const Icon(Icons.stop_circle_outlined),
                                   label: const Text('Stop camera only'),
@@ -154,7 +187,9 @@ class ActiveSessionPage extends StatelessWidget {
                                 'Live location',
                                 trailing: RDeskStatusBadge(
                                   label: sharing ? 'SHARING' : 'OFF',
-                                  color: sharing ? colors.primary : RDeskTokens.warning,
+                                  color: sharing
+                                      ? colors.primary
+                                      : RDeskTokens.warning,
                                   icon: Icons.location_on_outlined,
                                 ),
                               ),
@@ -162,7 +197,10 @@ class ActiveSessionPage extends StatelessWidget {
                                 sharing
                                     ? 'Your live GPS location is visible to the controller. You can stop sharing at any time.'
                                     : 'Share your live GPS location with the controller during this approved session.',
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: colors.onSurfaceVariant),
                               ),
                               const SizedBox(height: 12),
                               SizedBox(
@@ -177,12 +215,19 @@ class ActiveSessionPage extends StatelessWidget {
                                       }
                                     } catch (error) {
                                       if (context.mounted) {
-                                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Location sharing failed: $error')));
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(SnackBar(
+                                                content: Text(
+                                                    'Location sharing failed: $error')));
                                       }
                                     }
                                   },
-                                  icon: Icon(sharing ? Icons.location_off_outlined : Icons.my_location_rounded),
-                                  label: Text(sharing ? 'Stop location sharing' : 'Share live location'),
+                                  icon: Icon(sharing
+                                      ? Icons.location_off_outlined
+                                      : Icons.my_location_rounded),
+                                  label: Text(sharing
+                                      ? 'Stop location sharing'
+                                      : 'Share live location'),
                                 ),
                               ),
                             ],
@@ -200,13 +245,20 @@ class ActiveSessionPage extends StatelessWidget {
                                 'Voice communication',
                                 trailing: RDeskStatusBadge(
                                   label: enabled ? 'MIC ON' : 'MIC OFF',
-                                  color: enabled ? RDeskTokens.danger : RDeskTokens.warning,
-                                  icon: enabled ? Icons.mic_rounded : Icons.mic_off_rounded,
+                                  color: enabled
+                                      ? RDeskTokens.danger
+                                      : RDeskTokens.warning,
+                                  icon: enabled
+                                      ? Icons.mic_rounded
+                                      : Icons.mic_off_rounded,
                                 ),
                               ),
                               Text(
                                 'Your microphone stays off until you enable it. You can mute at any time.',
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: colors.onSurfaceVariant),
                               ),
                               const SizedBox(height: 12),
                               SizedBox(
@@ -217,12 +269,19 @@ class ActiveSessionPage extends StatelessWidget {
                                       await session.setVoiceEnabled(!enabled);
                                     } catch (error) {
                                       if (context.mounted) {
-                                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Microphone unavailable: $error')));
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(SnackBar(
+                                                content: Text(
+                                                    'Microphone unavailable: $error')));
                                       }
                                     }
                                   },
-                                  icon: Icon(enabled ? Icons.mic_off_rounded : Icons.mic_rounded),
-                                  label: Text(enabled ? 'Turn microphone off' : 'Enable microphone'),
+                                  icon: Icon(enabled
+                                      ? Icons.mic_off_rounded
+                                      : Icons.mic_rounded),
+                                  label: Text(enabled
+                                      ? 'Turn microphone off'
+                                      : 'Enable microphone'),
                                 ),
                               ),
                             ],
@@ -235,29 +294,44 @@ class ActiveSessionPage extends StatelessWidget {
                         children: [
                           const RDeskSectionTitle('File transfer'),
                           if (session.files == null)
-                            Text('The file channel is not ready yet.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant))
+                            Text('The file channel is not ready yet.',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: colors.onSurfaceVariant))
                           else
                             ValueListenableBuilder<String>(
                               valueListenable: session.files!.status,
                               builder: (context, status, _) => Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(status.isEmpty ? 'Waiting for a transfer…' : status),
+                                  Text(status.isEmpty
+                                      ? 'Waiting for a transfer…'
+                                      : status),
                                   const SizedBox(height: 10),
                                   ValueListenableBuilder<double?>(
                                     valueListenable: session.files!.progress,
-                                    builder: (context, progress, _) => progress == null
-                                        ? const SizedBox.shrink()
-                                        : ClipRRect(
-                                            borderRadius: BorderRadius.circular(8),
-                                            child: LinearProgressIndicator(value: progress, minHeight: 7),
-                                          ),
+                                    builder: (context, progress, _) =>
+                                        progress == null
+                                            ? const SizedBox.shrink()
+                                            : ClipRRect(
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                                child: LinearProgressIndicator(
+                                                    value: progress,
+                                                    minHeight: 7),
+                                              ),
                                   ),
                                 ],
                               ),
                             ),
                           const SizedBox(height: 8),
-                          Text('Received files are saved locally on this device.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
+                          Text(
+                              'Received files are saved locally on this device.',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: colors.onSurfaceVariant)),
                         ],
                       ),
                     ),
@@ -269,7 +343,10 @@ class ActiveSessionPage extends StatelessWidget {
                           if (state.activeUnattendedPeer != null) ...[
                             Text(
                               'Unattended access is active for ${formatId(state.activeUnattendedPeer!.id)}. Stop Access revokes this device grant and ends the current session.',
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.error, height: 1.5),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: colors.error, height: 1.5),
                             ),
                             const SizedBox(height: 12),
                             SizedBox(
@@ -288,13 +365,20 @@ class ActiveSessionPage extends StatelessWidget {
                           ],
                           Text(
                             'The device owner can end this session at any time. Access is limited to the capabilities approved for this session.',
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant, height: 1.5),
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                    height: 1.5),
                           ),
                           const SizedBox(height: 13),
                           SizedBox(
                             width: double.infinity,
                             child: FilledButton.icon(
-                              style: FilledButton.styleFrom(backgroundColor: colors.error, foregroundColor: colors.onError),
+                              style: FilledButton.styleFrom(
+                                  backgroundColor: colors.error,
+                                  foregroundColor: colors.onError),
                               onPressed: state.endActive,
                               icon: const Icon(Icons.call_end_rounded),
                               label: const Text('End remote session'),

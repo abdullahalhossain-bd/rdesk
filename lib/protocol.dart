@@ -6,7 +6,15 @@ import 'package:cryptography/cryptography.dart';
 
 typedef Json = Map<String, dynamic>;
 
-const capNames = ['view', 'control', 'files', 'clipboard', 'camera', 'location', 'audio'];
+const capNames = [
+  'view',
+  'control',
+  'files',
+  'clipboard',
+  'camera',
+  'location',
+  'audio'
+];
 
 String b64u(List<int> b) => base64Url.encode(b).replaceAll('=', '');
 List<int> unb64u(String s) => base64Url.decode(base64Url.normalize(s));
@@ -32,18 +40,29 @@ String deviceIdFromPub(String pub) {
 
 /// Validates the binding between a nine-digit device ID and its Ed25519 public key.
 bool isValidDeviceIdentity(Object? id, Object? pub) {
-  if (id is! String || !RegExp(r'^\d{9}$').hasMatch(id) || !isValidPub(pub)) return false;
-  try { return deviceIdFromPub(pub as String) == id; } catch (_) { return false; }
+  if (id is! String || !RegExp(r'^\d{9}$').hasMatch(id) || !isValidPub(pub))
+    return false;
+  try {
+    return deviceIdFromPub(pub as String) == id;
+  } catch (_) {
+    return false;
+  }
 }
 
 /// Validates session capabilities before they reach the UI or RTC layer.
 bool isValidCapabilities(Object? value, {bool requireVideo = false}) {
-  if (value is! List || value.isEmpty ||
-      value.any((cap) => cap is! String || !capNames.contains(cap))) return false;
+  if (value is! List ||
+      value.isEmpty ||
+      value.any((cap) => cap is! String || !capNames.contains(cap)))
+    return false;
   final caps = value.cast<String>();
   if (caps.toSet().length != caps.length) return false;
-  if (requireVideo && !caps.contains('view') && !caps.contains('camera')) return false;
-  if (!caps.contains('view') && !caps.contains('camera') && !caps.contains('location') && !caps.contains('audio')) return false;
+  if (requireVideo && !caps.contains('view') && !caps.contains('camera'))
+    return false;
+  if (!caps.contains('view') &&
+      !caps.contains('camera') &&
+      !caps.contains('location') &&
+      !caps.contains('audio')) return false;
   if (caps.contains('control') && !caps.contains('view')) return false;
   return true;
 }
@@ -53,7 +72,8 @@ bool isValidCapabilities(Object? value, {bool requireVideo = false}) {
 bool isPinnedPeerKeyAllowed({
   required String? pinnedPub,
   required String presentedPub,
-}) => pinnedPub == null || pinnedPub == presentedPub;
+}) =>
+    pinnedPub == null || pinnedPub == presentedPub;
 
 bool isCapabilitySubset(List<String> requested, List<String> allowed) =>
     requested.every(allowed.contains);
@@ -74,10 +94,12 @@ String trustRevokeMessage(
   String hostPub,
   String peerId,
   String peerPub,
-) => 'rd-trust-v1|revoke|$hostId|$hostPub|$peerId|$peerPub';
+) =>
+    'rd-trust-v1|revoke|$hostId|$hostPub|$peerId|$peerPub';
 
-String formatId(String id) =>
-    id.length == 9 ? '${id.substring(0, 3)} ${id.substring(3, 6)} ${id.substring(6)}' : id;
+String formatId(String id) => id.length == 9
+    ? '${id.substring(0, 3)} ${id.substring(3, 6)} ${id.substring(6)}'
+    : id;
 
 String fingerprintOfPub(String pub) => c.sha256.convert(unb64u(pub)).toString();
 
@@ -146,19 +168,26 @@ Future<bool> verifySig(String pub, String message, Object? sig) async {
 }
 
 // ---- SDP binding ----
-final _fpLine = RegExp(r'^a=fingerprint:sha-256\s+(\S+)', multiLine: true, caseSensitive: false);
+final _fpLine = RegExp(r'^a=fingerprint:sha-256\s+(\S+)',
+    multiLine: true, caseSensitive: false);
 
-String? sdpFingerprint(String sdp) => _fpLine.firstMatch(sdp)?.group(1)?.toUpperCase();
+String? sdpFingerprint(String sdp) =>
+    _fpLine.firstMatch(sdp)?.group(1)?.toUpperCase();
 
 bool isValidFingerprint(Object? fp) =>
-    fp is String && RegExp(r'^([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$').hasMatch(fp);
+    fp is String &&
+    RegExp(r'^([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$').hasMatch(fp);
 
 /// Receiver-side check: valid signature by the expected peer key AND every sha-256
 /// fingerprint line in the SDP equals the signed one. Must pass before setRemoteDescription.
-Future<bool> verifySignedSdp(String peerPub, String sessionId, String kind, Json m) async {
+Future<bool> verifySignedSdp(
+    String peerPub, String sessionId, String kind, Json m) async {
   final sdp = m['sdp'], fp = m['fp'];
   if (sdp is! String || !isValidFingerprint(fp)) return false;
-  final lines = _fpLine.allMatches(sdp).map((x) => x.group(1)!.toUpperCase()).toList();
-  if (lines.isEmpty || lines.any((l) => l != (fp as String).toUpperCase())) return false;
-  return verifySig(peerPub, sdpMessage(sessionId, kind, fp as String), m['sig']);
+  final lines =
+      _fpLine.allMatches(sdp).map((x) => x.group(1)!.toUpperCase()).toList();
+  if (lines.isEmpty || lines.any((l) => l != (fp as String).toUpperCase()))
+    return false;
+  return verifySig(
+      peerPub, sdpMessage(sessionId, kind, fp as String), m['sig']);
 }

@@ -36,7 +36,8 @@ class _HomePageState extends State<HomePage> {
   Future<void> _copy(String value) async {
     await Clipboard.setData(ClipboardData(text: value));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Device ID copied')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Device ID copied')));
   }
 
   @override
@@ -62,17 +63,28 @@ class _HomePageState extends State<HomePage> {
                     RDeskPageHeader(
                       eyebrow: 'REMOTE ACCESS / OVERVIEW',
                       title: 'Control centre',
-                      subtitle: 'Connect to another device, manage trusted devices and monitor your sessions.',
+                      subtitle:
+                          'Connect to another device, manage trusted devices and monitor your sessions.',
                       trailing: RDeskStatusBadge(
-                        label: online ? 'ONLINE' : connecting ? 'CONNECTING' : 'OFFLINE',
+                        label: online
+                            ? 'ONLINE'
+                            : connecting
+                                ? 'CONNECTING'
+                                : 'OFFLINE',
                         color: statusColor,
-                        icon: online ? Icons.wifi_rounded : connecting ? Icons.sync_rounded : Icons.cloud_off_outlined,
+                        icon: online
+                            ? Icons.wifi_rounded
+                            : connecting
+                                ? Icons.sync_rounded
+                                : Icons.cloud_off_outlined,
                       ),
                     ),
                     _identity(state, statusColor, online, connecting),
                     _quickStats(state),
-                    if (state.host != null || state.viewer != null) _activeCard(state),
-                    if (state.host?.caps.contains('camera') == true) _cameraCard(state),
+                    if (state.host != null || state.viewer != null)
+                      _activeCard(state),
+                    if (state.host?.caps.contains('camera') == true)
+                      _cameraCard(state),
                     _connectCard(state, online),
                   ],
                 ),
@@ -82,7 +94,8 @@ class _HomePageState extends State<HomePage> {
         },
       );
 
-  Widget _identity(AppState state, Color statusColor, bool online, bool connecting) {
+  Widget _identity(
+      AppState state, Color statusColor, bool online, bool connecting) {
     final colors = Theme.of(context).colorScheme;
     return RDeskPanel(
       accent: true,
@@ -98,16 +111,25 @@ class _HomePageState extends State<HomePage> {
                   color: colors.primary.withValues(alpha: .14),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(Icons.fingerprint_rounded, color: colors.primary, size: 23),
+                child: Icon(Icons.fingerprint_rounded,
+                    color: colors.primary, size: 23),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('This device', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    Text('This device',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800)),
                     const SizedBox(height: 2),
-                    Text('Your secure RDesk identity', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
+                    Text('Your secure RDesk identity',
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(color: colors.onSurfaceVariant)),
                   ],
                 ),
               ),
@@ -122,28 +144,48 @@ class _HomePageState extends State<HomePage> {
           SelectableText(
             formatId(state.identity.deviceId),
             style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.2,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.2,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
           const SizedBox(height: 12),
           Row(
             children: [
-              Icon(online ? Icons.check_circle_rounded : connecting ? Icons.sync_rounded : Icons.cloud_off_rounded, size: 17, color: statusColor),
+              Icon(
+                  online
+                      ? Icons.check_circle_rounded
+                      : connecting
+                          ? Icons.sync_rounded
+                          : Icons.cloud_off_rounded,
+                  size: 17,
+                  color: statusColor),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  online ? 'Ready to receive a connection' : connecting ? 'Establishing secure signaling…' : 'Offline · reconnecting automatically',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: statusColor, fontWeight: FontWeight.w700),
+                  online
+                      ? 'Ready to receive a connection'
+                      : connecting
+                          ? 'Establishing secure signaling…'
+                          : 'Offline · reconnecting automatically',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: statusColor, fontWeight: FontWeight.w700),
                 ),
               ),
-              if (connecting) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+              if (connecting)
+                const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2)),
             ],
           ),
           if (state.statusDetail != null && !online) ...[
             const SizedBox(height: 10),
-            Text(state.statusDetail!, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.error)),
+            Text(state.statusDetail!,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: colors.error)),
           ],
         ],
       ),
@@ -152,9 +194,12 @@ class _HomePageState extends State<HomePage> {
 
   Widget _quickStats(AppState state) {
     final stats = [
-      _stat('TRUSTED DEVICES', state.paired.length.toString(), Icons.devices_other_rounded),
-      _stat('RECENT SESSIONS', state.recents.length.toString(), Icons.history_rounded),
-      _stat('CAMERA CONSENTS', state.cameraConsents.length.toString(), Icons.videocam_outlined),
+      _stat('TRUSTED DEVICES', state.paired.length.toString(),
+          Icons.devices_other_rounded),
+      _stat('RECENT SESSIONS', state.recents.length.toString(),
+          Icons.history_rounded),
+      _stat('CAMERA CONSENTS', state.cameraConsents.length.toString(),
+          Icons.videocam_outlined),
     ];
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
@@ -200,9 +245,18 @@ class _HomePageState extends State<HomePage> {
         children: [
           Icon(icon, color: colors.primary, size: 18),
           const SizedBox(height: 8),
-          Text(value, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()])),
+          Text(value,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()])),
           const SizedBox(height: 2),
-          Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant, fontWeight: FontWeight.w700, letterSpacing: .35)),
+          Text(label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: .35)),
         ],
       ),
     );
@@ -215,17 +269,23 @@ class _HomePageState extends State<HomePage> {
           children: [
             RDeskSectionTitle(
               'Active session',
-              trailing: const RDeskStatusBadge(label: 'LIVE', color: RDeskTokens.accent, icon: Icons.fiber_manual_record_rounded),
+              trailing: const RDeskStatusBadge(
+                  label: 'LIVE',
+                  color: RDeskTokens.accent,
+                  icon: Icons.fiber_manual_record_rounded),
             ),
             Text(
-              state.host != null ? 'This device is sharing with a remote controller.' : 'This device is viewing a remote screen.',
+              state.host != null
+                  ? 'This device is sharing with a remote controller.'
+                  : 'This device is viewing a remote screen.',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 13),
             SizedBox(
               width: double.infinity,
               child: FilledButton.tonalIcon(
-                onPressed: () => state.navKey.currentState?.pushNamed('/active'),
+                onPressed: () =>
+                    state.navKey.currentState?.pushNamed('/active'),
                 icon: const Icon(Icons.open_in_full_rounded),
                 label: const Text('Open session dashboard'),
               ),
@@ -248,18 +308,24 @@ class _HomePageState extends State<HomePage> {
               trailing: RDeskStatusBadge(
                 label: ready ? 'LIVE' : 'STARTING',
                 color: ready ? RDeskTokens.danger : RDeskTokens.warning,
-                icon: ready ? Icons.videocam_rounded : Icons.hourglass_top_rounded,
+                icon: ready
+                    ? Icons.videocam_rounded
+                    : Icons.hourglass_top_rounded,
               ),
             ),
             Text(
-              ready ? 'Camera stream is active. Android privacy indicators remain visible.' : 'Waiting for camera permission and stream startup.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ready
+                  ? 'Camera stream is active. Android privacy indicators remain visible.'
+                  : 'Waiting for camera permission and stream startup.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+                style: OutlinedButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error),
                 onPressed: ready ? host.stopCamera : null,
                 icon: const Icon(Icons.stop_circle_outlined),
                 label: const Text('Stop camera'),
@@ -276,13 +342,18 @@ class _HomePageState extends State<HomePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const RDeskSectionTitle('Connect to a device'),
-            Text('Enter the device ID and choose what you need access to.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            Text('Enter the device ID and choose what you need access to.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
             const SizedBox(height: 14),
             TextField(
               controller: _id,
               keyboardType: TextInputType.number,
               maxLength: 9,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(9)],
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(9)
+              ],
               decoration: const InputDecoration(
                 labelText: 'Device ID',
                 hintText: '000 000 000',
@@ -291,7 +362,11 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             const SizedBox(height: 15),
-            Text('REQUESTED ACCESS', style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 1.1, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            Text('REQUESTED ACCESS',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
             const SizedBox(height: 8),
             Wrap(
               spacing: 7,
@@ -319,7 +394,8 @@ class _HomePageState extends State<HomePage> {
                 onPressed: online
                     ? () {
                         FocusScope.of(context).unfocus();
-                        state.connectTo(_id.text, _caps.isEmpty ? const ['view'] : _caps.toList());
+                        state.connectTo(_id.text,
+                            _caps.isEmpty ? const ['view'] : _caps.toList());
                       }
                     : null,
                 icon: const Icon(Icons.link_rounded),
@@ -329,11 +405,11 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 9),
             Text(
               'A one-time connection does not require pairing. Pair from Devices to save a trusted device for future sessions; the device owner still approves access.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.45),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  height: 1.45),
             ),
           ],
         ),
       );
-
-
 }

@@ -14,7 +14,11 @@ Map<String, dynamic> rtcConfig(Json? turn) {
     'sdpSemantics': 'unified-plan',
     'iceServers': [
       if (urls.isNotEmpty)
-        {'urls': urls, 'username': turn!['username'], 'credential': turn['credential']},
+        {
+          'urls': urls,
+          'username': turn!['username'],
+          'credential': turn['credential']
+        },
     ],
   };
 }
@@ -23,10 +27,13 @@ typedef EndedCb = void Function(String reason);
 
 /// Shared plumbing for host and viewer: peer connection, ICE queue, ordered signaling handling, stats.
 abstract class RtcSession {
-  RtcSession(this.sig, this.identity, this.sessionId, this.peerPub, this.caps, this.onEnded) {
+  RtcSession(this.sig, this.identity, this.sessionId, this.peerPub, this.caps,
+      this.onEnded) {
     // Subscribe synchronously so no signaling message is missed while async setup runs.
     _sub = sig.events.listen((m) {
-      _chain = _chain.then((_) => _handle(m)).catchError((Object e) => end('error: $e'));
+      _chain = _chain
+          .then((_) => _handle(m))
+          .catchError((Object e) => end('error: $e'));
     });
   }
   final SignalingClient sig;
@@ -60,17 +67,20 @@ abstract class RtcSession {
       }
     };
     p.onIceCandidate = (c) {
-      if (c.candidate != null) sig.sendIce(sessionId, c.candidate!, c.sdpMid, c.sdpMLineIndex);
+      if (c.candidate != null)
+        sig.sendIce(sessionId, c.candidate!, c.sdpMid, c.sdpMLineIndex);
     };
     p.onConnectionState = (s) {
       if (s == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
         connected.value = true;
         quality.value = 'Connected';
-        _statsTimer ??= Timer.periodic(const Duration(seconds: 2), (_) => _pollStats());
+        _statsTimer ??=
+            Timer.periodic(const Duration(seconds: 2), (_) => _pollStats());
       } else if (s == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
           s == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
         end('connection_lost');
-      } else if (s == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
+      } else if (s ==
+          RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
         quality.value = 'Reconnecting...';
       } else if (s == RTCPeerConnectionState.RTCPeerConnectionStateConnecting ||
           s == RTCPeerConnectionState.RTCPeerConnectionStateNew) {
@@ -95,7 +105,8 @@ abstract class RtcSession {
       end(m['reason'] as String? ?? 'ended_by_peer', notifyPeer: false);
     } else if (t == 'sig' && m['sessionId'] == sessionId) {
       if (m['kind'] == 'ice') {
-        final c = RTCIceCandidate(m['candidate'] as String?, m['sdpMid'] as String?, m['sdpMLineIndex'] as int?);
+        final c = RTCIceCandidate(m['candidate'] as String?,
+            m['sdpMid'] as String?, m['sdpMLineIndex'] as int?);
         if (_remoteSet) {
           await pc!.addCandidate(c);
         } else {
@@ -110,24 +121,35 @@ abstract class RtcSession {
   Future<void> onSdp(String kind, Json m);
 
   Future<void> setVoiceEnabled(bool enabled) async {
-    if (!caps.contains('audio')) throw StateError('This session does not include voice communication');
+    if (!caps.contains('audio'))
+      throw StateError('This session does not include voice communication');
     if (ended || enabled == voiceEnabled.value) return;
     if (enabled && (pc == null || !connected.value || _voiceSender == null)) {
-      throw StateError('Wait until the secure two-way audio connection is ready');
+      throw StateError(
+          'Wait until the secure two-way audio connection is ready');
     }
     if (!enabled) {
       await _stopVoice();
       return;
     }
     if (!await Native.trustedPermissionsGranted(const ['audio'])) {
-      throw StateError('Microphone permission is no longer granted. Re-enable it in Android Settings; RDesk will not ask again during a session.');
+      throw StateError(
+          'Microphone permission is no longer granted. Re-enable it in Android Settings; RDesk will not ask again during a session.');
     }
     final capture = await navigator.mediaDevices.getUserMedia({
-      'audio': {'echoCancellation': true, 'noiseSuppression': true, 'autoGainControl': true},
+      'audio': {
+        'echoCancellation': true,
+        'noiseSuppression': true,
+        'autoGainControl': true
+      },
       'video': false,
     });
     if (ended) {
-      for (final track in capture.getTracks()) { try { await track.stop(); } catch (_) {} }
+      for (final track in capture.getTracks()) {
+        try {
+          await track.stop();
+        } catch (_) {}
+      }
       await capture.dispose();
       return;
     }
@@ -138,15 +160,23 @@ abstract class RtcSession {
     }
     try {
       final sender = _voiceSender;
-      if (sender == null) throw StateError('This session did not negotiate a two-way audio channel');
+      if (sender == null)
+        throw StateError(
+            'This session did not negotiate a two-way audio channel');
       await sender.replaceTrack(track);
       await Native.setMicrophoneSharing(true);
       _voiceCapture = capture;
       _remoteAudioTrack?.enabled = true;
       voiceEnabled.value = true;
     } catch (_) {
-      try { await _voiceSender?.replaceTrack(null); } catch (_) {}
-      for (final item in capture.getTracks()) { try { await item.stop(); } catch (_) {} }
+      try {
+        await _voiceSender?.replaceTrack(null);
+      } catch (_) {}
+      for (final item in capture.getTracks()) {
+        try {
+          await item.stop();
+        } catch (_) {}
+      }
       await capture.dispose();
       rethrow;
     }
@@ -155,25 +185,36 @@ abstract class RtcSession {
   Future<void> _stopVoice() async {
     voiceEnabled.value = false;
     // Muting the local microphone must not mute incoming peer audio.
-    try { await _voiceSender?.replaceTrack(null); } catch (_) {}
+    try {
+      await _voiceSender?.replaceTrack(null);
+    } catch (_) {}
     final capture = _voiceCapture;
     _voiceCapture = null;
     for (final track in capture?.getTracks() ?? <MediaStreamTrack>[]) {
-      try { await track.stop(); } catch (_) {}
+      try {
+        await track.stop();
+      } catch (_) {}
     }
-    try { await capture?.dispose(); } catch (_) {}
-    try { await Native.setMicrophoneSharing(false); } catch (_) {}
+    try {
+      await capture?.dispose();
+    } catch (_) {}
+    try {
+      await Native.setMicrophoneSharing(false);
+    } catch (_) {}
   }
 
   Future<void> _pollStats() async {
     try {
       final reports = await pc?.getStats() ?? [];
       for (final r in reports) {
-        if (r.type == 'candidate-pair' && r.values['state'] == 'succeeded' && r.values['nominated'] == true) {
+        if (r.type == 'candidate-pair' &&
+            r.values['state'] == 'succeeded' &&
+            r.values['nominated'] == true) {
           final rtt = r.values['currentRoundTripTime'];
           if (rtt is num) {
             final ms = (rtt * 1000).round();
-            quality.value = '${ms < 80 ? 'Good' : ms < 200 ? 'Fair' : 'Poor'} - $ms ms';
+            quality.value =
+                '${ms < 80 ? 'Good' : ms < 200 ? 'Fair' : 'Poor'} - $ms ms';
           }
         }
       }
@@ -220,7 +261,8 @@ abstract class RtcSession {
 
 // ===================== HOST (shares its screen) =====================
 class HostSession extends RtcSession {
-  HostSession(super.sig, super.identity, super.sessionId, super.peerPub, super.caps, super.onEnded);
+  HostSession(super.sig, super.identity, super.sessionId, super.peerPub,
+      super.caps, super.onEnded);
 
   MediaStream? _screenCapture, _cameraCapture, _screenStream, _cameraStream;
   final captureReady = ValueNotifier<bool>(false);
@@ -235,17 +277,22 @@ class HostSession extends RtcSession {
   bool get _controlOn => caps.contains('control');
 
   Future<void> startLocationSharing() async {
-    if (ended || !caps.contains('location')) throw StateError('This session does not include live location access');
-    if (ctl?.state != RTCDataChannelState.RTCDataChannelOpen) throw StateError('Wait until the secure data channel is ready');
+    if (ended || !caps.contains('location'))
+      throw StateError('This session does not include live location access');
+    if (ctl?.state != RTCDataChannelState.RTCDataChannelOpen)
+      throw StateError('Wait until the secure data channel is ready');
     if (locationSharing.value) return;
     _locationSub = Native.locationUpdates.listen((data) {
       final fix = LiveLocation.fromJson(data);
-      if (fix == null || ended || ctl?.state != RTCDataChannelState.RTCDataChannelOpen) return;
+      if (fix == null ||
+          ended ||
+          ctl?.state != RTCDataChannelState.RTCDataChannelOpen) return;
       ctl!.send(RTCDataChannelMessage(jsonEncode(fix.toMessage())));
     });
     try {
       if (!await Native.trustedPermissionsGranted(const ['location'])) {
-        throw StateError('Location permission is no longer granted. Re-enable it in Android Settings; RDesk will not ask again during a session.');
+        throw StateError(
+            'Location permission is no longer granted. Re-enable it in Android Settings; RDesk will not ask again during a session.');
       }
       await Native.startLocationSharing();
       if (ended) {
@@ -266,7 +313,9 @@ class HostSession extends RtcSession {
     locationSharing.value = false;
     await _locationSub?.cancel();
     _locationSub = null;
-    if (wasSharing && !ended && ctl?.state == RTCDataChannelState.RTCDataChannelOpen) {
+    if (wasSharing &&
+        !ended &&
+        ctl?.state == RTCDataChannelState.RTCDataChannelOpen) {
       ctl!.send(RTCDataChannelMessage(jsonEncode({'k': 'locationStopped'})));
     }
     await Native.stopLocationSharing();
@@ -280,7 +329,9 @@ class HostSession extends RtcSession {
           ctl = ch;
           ch.onMessage = _onCtl;
           ch.onDataChannelState = (state) {
-            if (state == RTCDataChannelState.RTCDataChannelOpen && caps.contains('location') && !locationSharing.value) {
+            if (state == RTCDataChannelState.RTCDataChannelOpen &&
+                caps.contains('location') &&
+                !locationSharing.value) {
               unawaited(startLocationSharing().catchError((error) {
                 debugPrint('RDesk live location startup failed: $error');
               }));
@@ -290,7 +341,8 @@ class HostSession extends RtcSession {
           files = FileTransfer(ch, allowed: caps.contains('files'));
         }
       };
-      _rateTimer = Timer.periodic(const Duration(seconds: 1), (_) => _msgCount = 0);
+      _rateTimer =
+          Timer.periodic(const Duration(seconds: 1), (_) => _msgCount = 0);
       // Independent captures: camera failure does not interrupt screen control.
       if (caps.contains('view')) {
         final granted = await Helper.requestCapturePermission();
@@ -298,9 +350,14 @@ class HostSession extends RtcSession {
         if (!granted) throw StateError('Screen capture permission was denied');
         await Native.startProjectionService();
         if (ended) return;
-        final capture = await navigator.mediaDevices.getDisplayMedia({'video': true, 'audio': false});
+        final capture = await navigator.mediaDevices
+            .getDisplayMedia({'video': true, 'audio': false});
         if (ended) {
-          for (final track in capture.getTracks()) { try { await track.stop(); } catch (_) {} }
+          for (final track in capture.getTracks()) {
+            try {
+              await track.stop();
+            } catch (_) {}
+          }
           await capture.dispose();
           return;
         }
@@ -322,7 +379,8 @@ class HostSession extends RtcSession {
       if (caps.contains('camera')) {
         try {
           if (!await Native.trustedPermissionsGranted(const ['camera'])) {
-            throw StateError('Camera permission is no longer granted. Re-enable it in Android Settings; RDesk will not ask again during a session.');
+            throw StateError(
+                'Camera permission is no longer granted. Re-enable it in Android Settings; RDesk will not ask again during a session.');
           }
           final cameraCapture = await navigator.mediaDevices.getUserMedia({
             'audio': false,
@@ -334,7 +392,11 @@ class HostSession extends RtcSession {
             },
           });
           if (ended) {
-            for (final track in cameraCapture.getTracks()) { try { await track.stop(); } catch (_) {} }
+            for (final track in cameraCapture.getTracks()) {
+              try {
+                await track.stop();
+              } catch (_) {}
+            }
             await cameraCapture.dispose();
             return;
           }
@@ -358,14 +420,22 @@ class HostSession extends RtcSession {
           cameraReady.value = false;
         }
       }
-      if (!screenReady.value && !cameraReady.value && !caps.contains('location') && !caps.contains('audio')) {
+      if (!screenReady.value &&
+          !cameraReady.value &&
+          !caps.contains('location') &&
+          !caps.contains('audio')) {
         throw StateError('No requested video source could be started');
       }
       if (_controlOn) {
-        if (!await Native.accessibilityEnabled()) throw StateError('Remote control requires RDesk Accessibility to be enabled');
+        if (!await Native.accessibilityEnabled())
+          throw StateError(
+              'Remote control requires RDesk Accessibility to be enabled');
         if (ended) return;
         await Native.setControlEnabled(true);
-        if (ended) { await Native.setControlEnabled(false); return; }
+        if (ended) {
+          await Native.setControlEnabled(false);
+          return;
+        }
       }
       if (ended) return;
       captureReady.value = true;
@@ -373,7 +443,9 @@ class HostSession extends RtcSession {
     } catch (e, st) {
       debugPrint('RDesk capture startup failed: $e\\n$st');
       if (!_ready.isCompleted) _ready.complete();
-      await end(caps.contains('view') ? 'capture_denied' : 'camera_permission_denied_or_unavailable');
+      await end(caps.contains('view')
+          ? 'capture_denied'
+          : 'camera_permission_denied_or_unavailable');
     }
   }
 
@@ -425,14 +497,18 @@ class HostSession extends RtcSession {
         if (v is! num || v < 0 || v > 1) throw const FormatException('range');
         return v.toDouble();
       }
+
       switch (j['k']) {
-        case 'tap': Native.tap(n('x'), n('y'));
-        case 'long': Native.longPress(n('x'), n('y'));
+        case 'tap':
+          Native.tap(n('x'), n('y'));
+        case 'long':
+          Native.longPress(n('x'), n('y'));
         case 'swipe':
           final ms = (j['ms'] as num).toInt().clamp(50, 3000);
           Native.swipe(n('x1'), n('y1'), n('x2'), n('y2'), ms);
         case 'nav':
-          if (const ['back', 'home', 'recents'].contains(j['a'])) Native.nav(j['a'] as String);
+          if (const ['back', 'home', 'recents'].contains(j['a']))
+            Native.nav(j['a'] as String);
         case 'text':
           final s = j['s'];
           if (s is String && s.length <= 1000) Native.text(s);
@@ -454,10 +530,16 @@ class HostSession extends RtcSession {
     }
     cameraReady.value = false;
     for (final track in _cameraStream?.getTracks() ?? <MediaStreamTrack>[]) {
-      try { await track.stop(); } catch (_) {}
+      try {
+        await track.stop();
+      } catch (_) {}
     }
-    try { await _cameraStream?.dispose(); } catch (_) {}
-    try { await _cameraCapture?.dispose(); } catch (_) {}
+    try {
+      await _cameraStream?.dispose();
+    } catch (_) {}
+    try {
+      await _cameraCapture?.dispose();
+    } catch (_) {}
     _cameraStream = null;
     _cameraCapture = null;
     captureReady.value = screenReady.value;
@@ -466,7 +548,11 @@ class HostSession extends RtcSession {
   @override
   Future<void> onClose() async {
     if (!_ready.isCompleted) _ready.complete();
-    try { await stopLocationSharing(); } finally { locationSharing.dispose(); }
+    try {
+      await stopLocationSharing();
+    } finally {
+      locationSharing.dispose();
+    }
     _rateTimer?.cancel();
     captureReady.value = false;
     screenReady.value = false;
@@ -482,11 +568,20 @@ class HostSession extends RtcSession {
     } catch (_) {
       // The Android service may already have stopped with the app/activity.
     }
-    for (final stream in [_screenStream, _cameraStream, _screenCapture, _cameraCapture]) {
+    for (final stream in [
+      _screenStream,
+      _cameraStream,
+      _screenCapture,
+      _cameraCapture
+    ]) {
       for (final track in stream?.getTracks() ?? <MediaStreamTrack>[]) {
-        try { await track.stop(); } catch (_) {}
+        try {
+          await track.stop();
+        } catch (_) {}
       }
-      try { await stream?.dispose(); } catch (_) {}
+      try {
+        await stream?.dispose();
+      } catch (_) {}
     }
     _screenStream = null;
     _cameraStream = null;
@@ -500,7 +595,8 @@ class HostSession extends RtcSession {
 
 // ===================== VIEWER =====================
 class ViewerSession extends RtcSession {
-  ViewerSession(super.sig, super.identity, super.sessionId, super.peerPub, super.caps, super.onEnded);
+  ViewerSession(super.sig, super.identity, super.sessionId, super.peerPub,
+      super.caps, super.onEnded);
 
   final renderer = RTCVideoRenderer();
   final cameraRenderer = RTCVideoRenderer();
@@ -522,9 +618,10 @@ class ViewerSession extends RtcSession {
           _connectTimeout?.cancel();
           if (caps.contains('view') || caps.contains('camera')) {
             _videoTimeout ??= Timer(const Duration(seconds: 25), () {
-            final gotExpected = (caps.contains('view') && hasScreenTrack.value) ||
-                (caps.contains('camera') && hasCameraTrack.value);
-            if (!gotExpected && !ended) end('video_track_timeout');
+              final gotExpected =
+                  (caps.contains('view') && hasScreenTrack.value) ||
+                      (caps.contains('camera') && hasCameraTrack.value);
+              if (!gotExpected && !ended) end('video_track_timeout');
             });
           }
         }
@@ -570,7 +667,8 @@ class ViewerSession extends RtcSession {
         hasVideoTrack.value = hasScreenTrack.value || hasCameraTrack.value;
         _videoTimeout?.cancel();
       };
-      ctl = await pc!.createDataChannel('ctl', RTCDataChannelInit()..ordered = true);
+      ctl = await pc!
+          .createDataChannel('ctl', RTCDataChannelInit()..ordered = true);
       ctl!.onMessage = (message) {
         if (message.isBinary || ended) return;
         try {
@@ -586,7 +684,8 @@ class ViewerSession extends RtcSession {
           }
         } catch (_) {}
       };
-      final f = await pc!.createDataChannel('file', RTCDataChannelInit()..ordered = true);
+      final f = await pc!
+          .createDataChannel('file', RTCDataChannelInit()..ordered = true);
       files = FileTransfer(f, allowed: caps.contains('files'));
       if (caps.contains('audio')) {
         final audioTransceiver = await pc!.addTransceiver(
@@ -595,11 +694,13 @@ class ViewerSession extends RtcSession {
         );
         _voiceSender = audioTransceiver.sender;
       }
-      final slots = (caps.contains('view') ? 1 : 0) + (caps.contains('camera') ? 1 : 0);
+      final slots =
+          (caps.contains('view') ? 1 : 0) + (caps.contains('camera') ? 1 : 0);
       for (var i = 0; i < slots; i++) {
         await pc!.addTransceiver(
-          kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
-          init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly));
+            kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
+            init: RTCRtpTransceiverInit(
+                direction: TransceiverDirection.RecvOnly));
       }
       final offer = await pc!.createOffer();
       await pc!.setLocalDescription(offer);
@@ -622,12 +723,14 @@ class ViewerSession extends RtcSession {
   bool get canControl => caps.contains('control');
 
   void sendInput(Json msg) {
-    if (!canControl || ctl?.state != RTCDataChannelState.RTCDataChannelOpen) return;
+    if (!canControl || ctl?.state != RTCDataChannelState.RTCDataChannelOpen)
+      return;
     ctl!.send(RTCDataChannelMessage(jsonEncode(msg)));
   }
 
   void switchRemoteCamera() {
-    if (!caps.contains('camera') || ctl?.state != RTCDataChannelState.RTCDataChannelOpen) return;
+    if (!caps.contains('camera') ||
+        ctl?.state != RTCDataChannelState.RTCDataChannelOpen) return;
     ctl!.send(RTCDataChannelMessage(jsonEncode({'k': 'cameraSwitch'})));
   }
 
