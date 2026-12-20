@@ -1,0 +1,71 @@
+name: Flutter CI
+
+on:
+  push:
+    branches:
+      - main
+      - fix/production-readiness-2026-12-21
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  analyze-test-android:
+    name: Analyze, test and compile Android debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Show toolchain
+        run: |
+          flutter --version
+          java -version
+
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Static analysis
+        run: flutter analyze --no-fatal-infos
+
+      - name: Unit and widget tests
+        run: flutter test --reporter expanded
+
+      - name: Compile Android debug APK
+        run: flutter build apk --debug
+
+      - name: Validate production release signing configuration
+        env:
+          RDESK_UPLOAD_STORE_FILE: ${{ runner.temp }}/rdesk-ci.jks
+          RDESK_UPLOAD_STORE_PASSWORD: ci-only-store-password
+          RDESK_UPLOAD_KEY_ALIAS: rdesk-ci
+          RDESK_UPLOAD_KEY_PASSWORD: ci-only-key-password
+        run: |
+          keytool -genkeypair -noprompt -v \
+            -keystore "$RDESK_UPLOAD_STORE_FILE" \
+            -storepass "$RDESK_UPLOAD_STORE_PASSWORD" \
+            -keypass "$RDESK_UPLOAD_KEY_PASSWORD" \
+            -alias "$RDESK_UPLOAD_KEY_ALIAS" \
+            -keyalg RSA -keysize 2048 -validity 2 \
+            -dname "CN=RDesk CI"
+          flutter build apk --release

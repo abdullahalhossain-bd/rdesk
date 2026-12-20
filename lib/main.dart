@@ -556,12 +556,28 @@ class _IncomingCardState extends State<IncomingCard> {
   late final Set<String> _caps = {...widget.req.caps};
   late bool _rememberCamera =
       widget.state.hasCameraConsent(widget.req.fromId, widget.req.fromPub);
+  bool _accepting = false;
+
+  Future<void> _accept() async {
+    if (_accepting) return;
+    setState(() => _accepting = true);
+    try {
+      await widget.state.acceptIncoming(
+        _caps.toList(),
+        rememberCamera: _rememberCamera,
+      );
+    } finally {
+      if (mounted) setState(() => _accepting = false);
+    }
+  }
+
   static const _label = {
     'view': 'See my screen',
     'control': 'Control my device',
     'files': 'Transfer files',
-    'clipboard': 'Share clipboard',
     'camera': 'Live camera view (can run alongside screen sharing)',
+    'location': 'Live location (owner starts sharing manually)',
+    'audio': 'Two-way microphone audio (owner enables manually)',
   };
 
   @override
@@ -625,11 +641,14 @@ class _IncomingCardState extends State<IncomingCard> {
                 onPressed: widget.state.rejectIncoming,
                 child: const Text('Reject')),
             FilledButton(
-                onPressed: _caps.isEmpty
-                    ? null
-                    : () => widget.state.acceptIncoming(_caps.toList(),
-                        rememberCamera: _rememberCamera),
-                child: const Text('Accept')),
+                onPressed: _caps.isEmpty || _accepting ? null : _accept,
+                child: _accepting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Accept')),
           ]),
         ]);
   }

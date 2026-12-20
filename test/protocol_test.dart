@@ -29,6 +29,11 @@ void main() {
     expect(isValidCapabilities(['files']), isFalse);
     expect(isValidCapabilities(['view', 'view']), isFalse);
     expect(isValidCapabilities(['view', 'admin']), isFalse);
+    expect(isValidCapabilities(['clipboard']), isFalse);
+    expect(isValidUnattendedCapabilities(['camera']), isTrue);
+    expect(isValidUnattendedCapabilities(['location', 'audio']), isTrue);
+    expect(isValidUnattendedCapabilities(['view', 'control']), isFalse);
+    expect(isValidUnattendedCapabilities(['view']), isFalse);
   });
 
   test('one-time sessions allow unpaired peers but preserve paired key pins', () {

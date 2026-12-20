@@ -136,7 +136,8 @@ class AppState extends ChangeNotifier {
       trustedDevices[_peerConsentKey(id, pub)];
   final recents = <Recent>[];
   final audit = <AuditEvent>[];
-  bool get auditIntegrityValid => AuditEvent.verify(audit);
+  String _auditAnchor = '';
+  bool get auditIntegrityValid => AuditEvent.verify(audit, anchor: _auditAnchor);
 
   IncomingRequest? incoming;
   PairPrompt? pairPrompt;
@@ -156,6 +157,7 @@ class AppState extends ChangeNotifier {
 
   IncomingRequest? _accepted;
   List<String>? _acceptedCaps;
+  String? _acceptingSessionId;
   String? _outgoingTarget;
   List<String> _outgoingCaps = const [];
   StreamSubscription<Json>? _sub;
@@ -224,6 +226,7 @@ class AppState extends ChangeNotifier {
       ),
     );
 
+    _auditAnchor = await _store.read(key: 'audit_anchor') ?? '';
     final savedAudit =
         jsonDecode(await _store.read(key: 'audit') ?? '[]') as List;
     if (savedAudit.isNotEmpty &&
@@ -234,6 +237,7 @@ class AppState extends ChangeNotifier {
           .map((item) => AuditEvent.fromJson(item as Map<String, dynamic>)));
     } else {
       // One-time migration from the previous String-only log format.
+      _auditAnchor = '';
       final legacy = <AuditEvent>[];
       for (var i = 0; i < savedAudit.length; i++) {
         final item = savedAudit[i];
@@ -289,6 +293,7 @@ class AppState extends ChangeNotifier {
     final auditJson = jsonEncode(
       audit.take(200).map((event) => event.toJson()).toList(),
     );
+    final auditAnchor = _auditAnchor;
 
     _persistQueue = _persistQueue.catchError((_) {}).then((_) async {
       await _store.write(key: 'paired', value: pairedJson);
@@ -300,6 +305,7 @@ class AppState extends ChangeNotifier {
       );
       await _store.write(key: 'recents', value: recentsJson);
       await _store.write(key: 'audit', value: auditJson);
+      await _store.write(key: 'audit_anchor', value: auditAnchor);
     });
     return _persistQueue;
   }
@@ -360,11 +366,9 @@ class AppState extends ChangeNotifier {
     final previousHash = audit.isEmpty ? '' : audit.first.hash;
     audit.insert(0, event.sealed(previousHash));
     if (audit.length > 200) {
-      audit.removeRange(200, audit.length);
-      final retained = AuditEvent.sealNewestFirst(audit);
-      audit
-        ..clear()
-        ..addAll(retained);
+      // Keep the hash of the evicted oldest event as the chain anchor. Do not
+      // re-seal retained events: doing so would hide tampering across rollover.
+      _auditAnchor = audit.removeLast().hash;
     }
     unawaited(_persist());
     if (!_disposed) notifyListeners();
@@ -614,8 +618,10 @@ class AppState extends ChangeNotifier {
       return;
     }
     final approved = [...caps.toSet()];
-    if (!isValidCapabilities(approved)) {
-      _notices.add('Choose at least one supported permission');
+    if (!isValidUnattendedCapabilities(approved)) {
+      _notices.add(
+        'Android requires a fresh system approval for every screen capture. Screen sharing and remote control cannot be granted as unattended access; choose camera, location, audio or files instead.',
+      );
       return;
     }
     try {
@@ -743,12 +749,12 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  void acceptIncoming(List<String> caps, {bool rememberCamera = false}) {
+  Future<void> acceptIncoming(List<String> caps,
+      {bool rememberCamera = false}) async {
     final request = incoming;
-    if (request == null) return;
+    if (request == null || _acceptingSessionId != null) return;
 
-    // Camera and screen/control are independent approved capabilities. The owner
-    // still explicitly accepts each incoming session before any capture starts.
+    // The owner approves only a subset of the requested capabilities.
     final approvedCaps = caps.toSet();
     if (approvedCaps.isEmpty ||
         approvedCaps.any((cap) => !request.caps.contains(cap)) ||
@@ -757,23 +763,75 @@ class AppState extends ChangeNotifier {
       return;
     }
 
-    if (approvedCaps.contains('camera') && rememberCamera && request.trusted) {
-      cameraConsents.add(_peerConsentKey(request.fromId, request.fromPub));
-      unawaited(_persist());
-      _log('Remembered camera permission for paired device ${request.fromId}');
-    }
-
-    _accepted = request;
-    _acceptedCaps = List.unmodifiable(approvedCaps);
-    incoming = null;
-
-    sig?.accept(request.sessionId, _acceptedCaps!);
-
-    _log(
-      'Accepted ${request.fromId} with ${approvedCaps.join(',')}',
-    );
-
+    _acceptingSessionId = request.sessionId;
     notifyListeners();
+    try {
+      // A normal one-time session may request Android runtime permissions only
+      // after the owner taps Accept. An unattended session must never trigger a
+      // new OS prompt: it is allowed only while its saved grants remain valid.
+      if (approvedCaps.contains('control')) {
+        accessibilityOn = await Native.accessibilityEnabled();
+        if (!accessibilityOn) {
+          approvedCaps.remove('control');
+          _notices.add(
+            'RDesk Accessibility is off. This session will be accepted as screen-view only; enable Accessibility in Security before requesting remote control.',
+          );
+        }
+      }
+
+      final permissionsGranted = request.unattended
+          ? await Native.trustedPermissionsGranted(approvedCaps.toList())
+          : await Native.requestTrustedPermissions(approvedCaps.toList());
+
+      if (!permissionsGranted) {
+        if (request.unattended) {
+          if (incoming?.sessionId == request.sessionId) incoming = null;
+          sig?.reject(request.sessionId);
+          _log(
+            'Rejected unattended session: a previously granted Android permission is no longer available',
+            deviceId: request.fromId,
+            sessionId: request.sessionId,
+          );
+          _notices.add(
+            'Trusted session stopped: a required Android permission was revoked. Re-enable it in Settings and update trusted access.',
+          );
+        } else {
+          _notices.add(
+            'Required Android permission was not granted. The connection was not accepted.',
+          );
+        }
+        return;
+      }
+
+      // The request may expire while Android displays its permission dialog.
+      if (_disposed || incoming?.sessionId != request.sessionId) return;
+
+      if (approvedCaps.contains('camera') &&
+          rememberCamera &&
+          request.trusted) {
+        cameraConsents.add(_peerConsentKey(request.fromId, request.fromPub));
+        unawaited(_persist());
+        _log('Remembered camera permission for paired device ${request.fromId}');
+      }
+
+      _accepted = request;
+      _acceptedCaps = List.unmodifiable(approvedCaps);
+      incoming = null;
+      sig?.accept(request.sessionId, _acceptedCaps!);
+
+      _log(
+        'Accepted ${request.fromId} with ${approvedCaps.join(',')}',
+        deviceId: request.fromId,
+        sessionId: request.sessionId,
+      );
+    } catch (error) {
+      _log('Permission request failed while accepting session: $error',
+          deviceId: request.fromId, sessionId: request.sessionId);
+      _notices.add('Could not verify Android permissions: $error');
+    } finally {
+      _acceptingSessionId = null;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   void rejectIncoming() {
@@ -931,7 +989,9 @@ class AppState extends ChangeNotifier {
         }
         final id = from['deviceId'] as String;
         final pub = from['pub'] as String;
-        if (host != null || viewer != null || incoming != null) {
+        if (host != null || viewer != null || incoming != null ||
+            _accepted != null || _acceptingSessionId != null ||
+            _outgoingTarget != null) {
           sig?.reject(sessionId);
           _log('Rejected incoming request while device is busy',
               deviceId: id, sessionId: sessionId);
@@ -943,6 +1003,7 @@ class AppState extends ChangeNotifier {
         final unattended = message['unattended'] == true &&
             pairedPeer &&
             localGrant != null &&
+            isValidUnattendedCapabilities(requestedCaps) &&
             isCapabilitySubset(requestedCaps, localGrant.caps);
         incoming = IncomingRequest(
           sessionId,

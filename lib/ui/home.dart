@@ -23,8 +23,9 @@ class _HomePageState extends State<HomePage> {
     'view': ('Screen', Icons.screen_share_outlined),
     'control': ('Control', Icons.touch_app_outlined),
     'files': ('Files', Icons.folder_outlined),
-    'clipboard': ('Clipboard', Icons.content_paste_rounded),
     'camera': ('Camera', Icons.videocam_outlined),
+    'location': ('Live location', Icons.location_on_outlined),
+    'audio': ('Voice', Icons.mic_none_rounded),
   };
 
   @override

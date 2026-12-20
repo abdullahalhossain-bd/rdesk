@@ -27,12 +27,22 @@ typedef EndedCb = void Function(String reason);
 
 /// Shared plumbing for host and viewer: peer connection, ICE queue, ordered signaling handling, stats.
 abstract class RtcSession {
+  static const int _maxQueuedMessages = 512;
+  static const int _maxPendingIceCandidates = 256;
   RtcSession(this.sig, this.identity, this.sessionId, this.peerPub, this.caps,
       this.onEnded) {
     // Subscribe synchronously so no signaling message is missed while async setup runs.
     _sub = sig.events.listen((m) {
+      if (_queuedMessages >= _maxQueuedMessages) {
+        unawaited(end('signaling_queue_overflow'));
+        return;
+      }
+      _queuedMessages++;
       _chain = _chain
           .then((_) => _handle(m))
+          .whenComplete(() {
+            _queuedMessages--;
+          })
           .catchError((Object e) => end('error: $e'));
     });
   }
@@ -49,6 +59,7 @@ abstract class RtcSession {
   final connected = ValueNotifier<bool>(false);
   StreamSubscription<Json>? _sub;
   Future<void> _chain = Future.value();
+  int _queuedMessages = 0;
   final _pendingIce = <RTCIceCandidate>[];
   bool _remoteSet = false, ended = false;
   Timer? _statsTimer;
@@ -110,6 +121,10 @@ abstract class RtcSession {
         if (_remoteSet) {
           await pc!.addCandidate(c);
         } else {
+          if (_pendingIce.length >= _maxPendingIceCandidates) {
+            unawaited(end('ice_candidate_overflow'));
+            return;
+          }
           _pendingIce.add(c);
         }
       } else {
@@ -328,15 +343,6 @@ class HostSession extends RtcSession {
         if (ch.label == 'ctl') {
           ctl = ch;
           ch.onMessage = _onCtl;
-          ch.onDataChannelState = (state) {
-            if (state == RTCDataChannelState.RTCDataChannelOpen &&
-                caps.contains('location') &&
-                !locationSharing.value) {
-              unawaited(startLocationSharing().catchError((error) {
-                debugPrint('RDesk live location startup failed: $error');
-              }));
-            }
-          };
         } else if (ch.label == 'file') {
           files = FileTransfer(ch, allowed: caps.contains('files'));
         }
@@ -382,6 +388,9 @@ class HostSession extends RtcSession {
             throw StateError(
                 'Camera permission is no longer granted. Re-enable it in Android Settings; RDesk will not ask again during a session.');
           }
+          // Android 14+ requires camera use from a declared camera foreground
+          // service type when the capture continues while the app is backgrounded.
+          await Native.setCameraSharing(true);
           final cameraCapture = await navigator.mediaDevices.getUserMedia({
             'audio': false,
             'video': {
@@ -398,6 +407,7 @@ class HostSession extends RtcSession {
               } catch (_) {}
             }
             await cameraCapture.dispose();
+            await Native.setCameraSharing(false);
             return;
           }
           _cameraCapture = cameraCapture;
@@ -416,8 +426,26 @@ class HostSession extends RtcSession {
           cameraReady.value = _cameraStream!.getVideoTracks().isNotEmpty;
         } catch (e, st) {
           debugPrint('RDesk camera startup failed: $e\\n$st');
-          if (!screenReady.value) rethrow;
+          for (final track in _cameraStream?.getTracks() ??
+              _cameraCapture?.getTracks() ??
+              <MediaStreamTrack>[]) {
+            try {
+              await track.stop();
+            } catch (_) {}
+          }
+          try {
+            await _cameraStream?.dispose();
+          } catch (_) {}
+          try {
+            await _cameraCapture?.dispose();
+          } catch (_) {}
+          _cameraStream = null;
+          _cameraCapture = null;
+          try {
+            await Native.setCameraSharing(false);
+          } catch (_) {}
           cameraReady.value = false;
+          if (!screenReady.value) rethrow;
         }
       }
       if (!screenReady.value &&
@@ -542,6 +570,7 @@ class HostSession extends RtcSession {
     } catch (_) {}
     _cameraStream = null;
     _cameraCapture = null;
+    await Native.setCameraSharing(false);
     captureReady.value = screenReady.value;
   }
 
@@ -618,10 +647,10 @@ class ViewerSession extends RtcSession {
           _connectTimeout?.cancel();
           if (caps.contains('view') || caps.contains('camera')) {
             _videoTimeout ??= Timer(const Duration(seconds: 25), () {
-              final gotExpected =
-                  (caps.contains('view') && hasScreenTrack.value) ||
-                      (caps.contains('camera') && hasCameraTrack.value);
-              if (!gotExpected && !ended) end('video_track_timeout');
+              final gotAllExpected =
+                  (!caps.contains('view') || hasScreenTrack.value) &&
+                      (!caps.contains('camera') || hasCameraTrack.value);
+              if (!gotAllExpected && !ended) end('video_track_timeout');
             });
           }
         }

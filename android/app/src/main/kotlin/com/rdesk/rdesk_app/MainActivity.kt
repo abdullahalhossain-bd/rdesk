@@ -57,11 +57,21 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "setMicrophoneSharing" -> {
-                    try {
-                        RDeskProjectionService.setMicrophoneSharing(this, call.argument<Boolean>("enabled") == true)
-                        result.success(null)
-                    } catch (error: Exception) {
-                        result.error("microphone_service_failed", error.message, null)
+                    RDeskProjectionService.setMicrophoneSharing(
+                        this,
+                        call.argument<Boolean>("enabled") == true
+                    ) { error ->
+                        if (error == null) result.success(null)
+                        else result.error("microphone_service_failed", error, null)
+                    }
+                }
+                "setCameraSharing" -> {
+                    RDeskProjectionService.setCameraSharing(
+                        this,
+                        call.argument<Boolean>("enabled") == true
+                    ) { error ->
+                        if (error == null) result.success(null)
+                        else result.error("camera_service_failed", error, null)
                     }
                 }
                 "setControlEnabled" -> {
@@ -178,8 +188,14 @@ class MainActivity : FlutterActivity() {
             providers.forEach { provider ->
                 manager.requestLocationUpdates(provider, 5000L, 5f, listener, Looper.getMainLooper())
             }
-            RDeskProjectionService.setLocationSharing(this, true)
-            result.success(null)
+            RDeskProjectionService.setLocationSharing(this, true) { error ->
+                if (error == null) {
+                    result.success(null)
+                } else {
+                    stopLocationUpdates()
+                    result.error("location_service_failed", error, null)
+                }
+            }
         } catch (error: SecurityException) {
             stopLocationUpdates()
             result.error("location_permission_denied", error.message, null)
@@ -219,7 +235,7 @@ class MainActivity : FlutterActivity() {
             result.success(cameraOk && locationOk && audioOk)
             return
         }
-kotlin remove second permission result handler    }
+    }
 
     override fun onDestroy() {
         stopLocationUpdates()

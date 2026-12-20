@@ -8,7 +8,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:path_provider/path_provider.dart';
 
 const maxFileBytes =
-    200 * 1024 * 1024; // files are buffered in memory: keep a hard cap
+    25 * 1024 * 1024; // bounded in-memory transfer limit (sender and receiver)
 const _chunk = 16 * 1024;
 
 String safeFileName(String name) {
@@ -42,6 +42,7 @@ class FileTransfer {
   BytesBuilder? _buf;
   Future<void> _sendQueue = Future<void>.value();
   bool _disposed = false;
+  bool _finishing = false;
 
   Future<void> send(String name, Uint8List bytes) {
     final task = _sendQueue.then((_) => _sendFile(name, bytes));
@@ -56,7 +57,7 @@ class FileTransfer {
       return;
     }
     if (bytes.length > maxFileBytes) {
-      status.value = 'File too large (max 200 MB)';
+      status.value = 'File too large (max 25 MB)';
       return;
     }
     if (dc.state != RTCDataChannelState.RTCDataChannelOpen)
@@ -113,6 +114,10 @@ class FileTransfer {
       }
       final j = decoded;
       if (j['k'] == 'start') {
+        if (_finishing) {
+          _abort('previous transfer is still being saved');
+          return;
+        }
         final size = j['size'], hash = j['sha256'], name = j['name'];
         if (size is! int ||
             size < 0 ||
@@ -156,7 +161,8 @@ class FileTransfer {
   Future<void> _finish() async {
     final buf = _buf, name = _name, expectedSize = _size, expectedHash = _hash;
     _buf = null;
-    if (buf == null || name == null) return;
+    if (buf == null || name == null || _finishing) return;
+    _finishing = true;
     try {
       final bytes = buf.takeBytes();
       if (bytes.length != expectedSize ||
@@ -181,6 +187,8 @@ class FileTransfer {
       if (_disposed) return;
       progress.value = null;
       status.value = 'Could not save received file: $error';
+    } finally {
+      _finishing = false;
     }
   }
 
