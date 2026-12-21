@@ -32,3 +32,16 @@ subprojects {
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
+
+// Some Android plugins still declare an older compileSdk in their own build files.
+// Apply the app's supported compile SDK after each Android subproject has evaluated
+// so AAR metadata checks use the same API level as the host application.
+subprojects {
+    afterEvaluate {
+        if (plugins.hasPlugin("com.android.application") || plugins.hasPlugin("com.android.library")) {
+            extensions.configure<com.android.build.gradle.BaseExtension> {
+                compileSdkVersion(36)
+            }
+        }
+    }
+}
