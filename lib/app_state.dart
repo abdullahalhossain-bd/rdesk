@@ -293,9 +293,13 @@ class AppState extends ChangeNotifier {
     final hasCameraGrant = trustedDevices.values.any(
       (device) => device.caps.contains('camera'),
     );
-    if (!hasCameraGrant) return;
+    if (!hasCameraGrant) {
+      await Native.setCameraPrepared(false);
+      return;
+    }
     try {
       if (!await Native.trustedPermissionsGranted(const ['camera'])) {
+        await Native.setCameraPrepared(false);
         _log('Trusted camera standby unavailable: Android camera permission was revoked');
         return;
       }
@@ -1203,10 +1207,16 @@ class AppState extends ChangeNotifier {
                       : previous?.lastConnectedAt ?? 0,
                 );
                 unawaited(_persist());
+                if (caps.contains('camera')) {
+                  unawaited(restoreTrustedCameraStandby());
+                }
               }
             } else if (!_pendingTrustGrants.containsKey(key)) {
               trustedDevices.remove(key);
               _pendingTrustRevocations.remove(key);
+              if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
+                unawaited(Native.setCameraPrepared(false));
+              }
               unawaited(_persist());
             }
           } else {
