@@ -435,9 +435,16 @@ class HostSession extends RtcSession {
           }
           for (final track in _cameraCapture!.getVideoTracks()) {
             await _cameraStream!.addTrack(track);
-            track.onEnded = () => cameraReady.value = false;
+            track.onEnded = () {
+              cameraReady.value = false;
+              unawaited(Native.setCameraSharing(false));
+              onDiagnostic?.call('Camera video track ended unexpectedly');
+            };
           }
           cameraReady.value = _cameraStream!.getVideoTracks().isNotEmpty;
+          if (!cameraReady.value) {
+            throw StateError('Camera did not provide a video track');
+          }
         } catch (e, st) {
           debugPrint('RDesk camera startup failed: $e\\n$st');
           for (final track in _cameraStream?.getTracks() ??
@@ -682,7 +689,11 @@ class ViewerSession extends RtcSession {
           if ((caps.contains('view') || caps.contains('camera')) &&
               !_hasAllExpectedVideoTracks) {
             _videoTimeout ??= Timer(const Duration(seconds: 25), () {
-              if (!_hasAllExpectedVideoTracks && !ended) {
+              final hasNonVideoCapability =
+                  caps.any((cap) => const ['files', 'audio', 'location'].contains(cap));
+              if (!_hasAllExpectedVideoTracks &&
+                  !hasNonVideoCapability &&
+                  !ended) {
                 end('video_track_timeout');
               }
             });
