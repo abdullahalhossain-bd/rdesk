@@ -58,7 +58,7 @@ jobs:
           RDESK_UPLOAD_STORE_FILE: ${{ runner.temp }}/rdesk-ci.jks
           RDESK_UPLOAD_STORE_PASSWORD: ci-only-store-password
           RDESK_UPLOAD_KEY_ALIAS: rdesk-ci
-          RDESK_UPLOAD_KEY_PASSWORD: ci-only-key-password
+          RDESK_UPLOAD_KEY_PASSWORD: ci-only-store-password
         run: |
           keytool -genkeypair -noprompt -v \
             -keystore "$RDESK_UPLOAD_STORE_FILE" \
