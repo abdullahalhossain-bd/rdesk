@@ -280,17 +280,18 @@ class RDeskProjectionService : Service() {
         val active = buildList {
             if (screenSharing) add("screen")
             if (cameraSharing) add("camera")
-            else if (cameraPrepared) add("camera standby for trusted access")
             if (locationSharing) add("live location")
             if (microphoneSharing) add("microphone")
         }
-        val detail = when {
-            cameraPrepared && !cameraSharing && !screenSharing && !locationSharing && !microphoneSharing ->
-                "Camera standby is ready for trusted sessions"
+        val activeDetail = when {
             active.isEmpty() -> "RDesk session is active"
             active.size == 1 -> "RDesk is sharing your " + active.first()
             else -> "RDesk is sharing your " + active.dropLast(1).joinToString() + " and " + active.last()
         }
+        val detail = if (cameraPrepared && !cameraSharing) {
+            if (active.isEmpty()) "Camera standby is ready for trusted sessions"
+            else "$activeDetail · Camera standby ready"
+        } else activeDetail
         val notification: Notification =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Notification.Builder(this, CHANNEL_ID)
