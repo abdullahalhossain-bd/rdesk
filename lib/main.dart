@@ -277,6 +277,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(n)));
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(widget.state.ensureTrustedPermissionsOnStart());
+      }
+    });
   }
 
   @override
