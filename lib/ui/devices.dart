@@ -150,7 +150,7 @@ class _DevicesPageState extends State<DevicesPage> {
 
   Future<void> _showDeviceActions(
       BuildContext context, AppState state, Peer peer) async {
-    final grant = state.trustedDeviceFor(peer.id, peer.pub);
+    final grant = state.remoteTrustedDeviceFor(peer.id, peer.pub);
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -598,6 +598,44 @@ class _DevicesPageState extends State<DevicesPage> {
                                                       Icons.location_on_outlined),
                                                   label: const Text(
                                                       'Live location'),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: OutlinedButton.icon(
+                                                  onPressed: canConnect &&
+                                                          grant?.caps.contains(
+                                                                  'audio') ==
+                                                              true
+                                                      ? () => state.connectTo(
+                                                          state.paired[i].id,
+                                                          const ['audio'])
+                                                      : null,
+                                                  icon: const Icon(
+                                                      Icons.mic_outlined,
+                                                      size: 18),
+                                                  label: const Text('Voice'),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: OutlinedButton.icon(
+                                                  onPressed: canConnect &&
+                                                          grant?.caps.contains(
+                                                                  'files') ==
+                                                              true
+                                                      ? () => state.connectTo(
+                                                          state.paired[i].id,
+                                                          const ['files'])
+                                                      : null,
+                                                  icon: const Icon(
+                                                      Icons.folder_outlined,
+                                                      size: 18),
+                                                  label: const Text('Files'),
                                                 ),
                                               ),
                                             ],
