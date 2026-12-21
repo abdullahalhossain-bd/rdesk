@@ -451,8 +451,9 @@ class HostSession extends RtcSession {
       if (!screenReady.value &&
           !cameraReady.value &&
           !caps.contains('location') &&
-          !caps.contains('audio')) {
-        throw StateError('No requested video source could be started');
+          !caps.contains('audio') &&
+          !caps.contains('files')) {
+        throw StateError('No requested session capability could be started');
       }
       if (_controlOn) {
         if (!await Native.accessibilityEnabled())
