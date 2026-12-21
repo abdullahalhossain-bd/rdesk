@@ -624,22 +624,37 @@ class _DevicesPageState extends State<DevicesPage> {
                                     SizedBox(
                                       width: double.infinity,
                                       child: OutlinedButton.icon(
-                                        onPressed: state.status == 'online'
+                                        onPressed: state.status == 'online' &&
+                                                !state.isTrustGrantPending(
+                                                    state.paired[i].id,
+                                                    state.paired[i].pub)
                                             ? () => _manageUnattended(
                                                 context, state, state.paired[i])
                                             : null,
-                                        icon: Icon(state.trustedDeviceFor(
-                                                    state.paired[i].id,
-                                                    state.paired[i].pub) ==
-                                                null
-                                            ? Icons.verified_user_outlined
-                                            : Icons.shield_outlined),
-                                        label: Text(state.trustedDeviceFor(
-                                                    state.paired[i].id,
-                                                    state.paired[i].pub) ==
-                                                null
-                                            ? 'Enable unattended access'
-                                            : 'Revoke unattended access'),
+                                        icon: Icon(
+                                          state.isTrustGrantPending(
+                                                  state.paired[i].id,
+                                                  state.paired[i].pub)
+                                              ? Icons.hourglass_top
+                                              : state.trustedDeviceFor(
+                                                          state.paired[i].id,
+                                                          state.paired[i].pub) ==
+                                                      null
+                                                  ? Icons.verified_user_outlined
+                                                  : Icons.shield_outlined,
+                                        ),
+                                        label: Text(
+                                          state.isTrustGrantPending(
+                                                  state.paired[i].id,
+                                                  state.paired[i].pub)
+                                              ? 'Waiting for server confirmation…'
+                                              : state.trustedDeviceFor(
+                                                          state.paired[i].id,
+                                                          state.paired[i].pub) ==
+                                                      null
+                                                  ? 'Enable unattended access'
+                                                  : 'Revoke unattended access',
+                                        ),
                                       ),
                                     ),
                                   ],
