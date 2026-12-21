@@ -635,6 +635,10 @@ class AppState extends ChangeNotifier {
     required String name,
   }) async {
     final key = _peerConsentKey(peer.id, peer.pub);
+    if (_pendingTrustGrants.containsKey(key)) {
+      _notices.add('Unattended access request is already pending');
+      return;
+    }
     if (!paired.any((item) => item.id == peer.id && item.pub == peer.pub)) {
       _notices.add('Pair this device before enabling unattended access');
       return;
@@ -786,8 +790,16 @@ class AppState extends ChangeNotifier {
       return;
     }
 
+    final peer = paired.where((p) => p.id == target).firstOrNull;
+    final remoteGrant =
+        peer == null ? null : remoteTrustedDeviceFor(peer.id, peer.pub);
+    final isTrustedUnattended = remoteGrant != null &&
+        isValidUnattendedCapabilities(_outgoingCaps) &&
+        isCapabilitySubset(_outgoingCaps, remoteGrant.caps);
     _notices.add(
-      'Waiting for the other device to approve...',
+      isTrustedUnattended
+          ? 'Connecting to trusted device...'
+          : 'Waiting for the other device to approve...',
     );
   }
 
@@ -1283,9 +1295,13 @@ class AppState extends ChangeNotifier {
       case 'session.rejected':
         _outgoingTarget = null;
         _outgoingCaps = const [];
-        _log('Outgoing session request rejected');
+        final reason = message['reason'] as String?;
+        final detail = (reason != null && reason.isNotEmpty)
+            ? ' (${_errorText(reason)})'
+            : '';
+        _log('Outgoing session request rejected$detail');
         _notices.add(
-          'The other device declined the connection',
+          'The other device declined the connection$detail',
         );
 
       case 'error':
