@@ -22,7 +22,6 @@ class MainActivity : FlutterActivity() {
     private var pendingTrustedCamera = false
     private var pendingTrustedLocation = false
     private var pendingTrustedAudio = false
-    private var pendingTrustedNotification = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -146,7 +145,6 @@ class MainActivity : FlutterActivity() {
         pendingTrustedCamera = call.argument<Boolean>("camera") == true
         pendingTrustedLocation = call.argument<Boolean>("location") == true
         pendingTrustedAudio = call.argument<Boolean>("audio") == true
-        pendingTrustedNotification = needsForegroundNotification && Build.VERSION.SDK_INT >= 33
         pendingTrustedPermissionResult = result
         requestPermissions(requested.toTypedArray(), TRUSTED_PERMISSION_REQUEST)
     }
@@ -261,7 +259,6 @@ class MainActivity : FlutterActivity() {
             val audioOk = !pendingTrustedAudio ||
                 checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             pendingTrustedAudio = false
-            pendingTrustedNotification = false
             val locationOk = !pendingTrustedLocation ||
                 checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                 checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
