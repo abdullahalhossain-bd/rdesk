@@ -46,7 +46,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "stopProjectionService" -> {
                     stopLocationUpdates()
-                    stopService(Intent(this, RDeskProjectionService::class.java))
+                    RDeskProjectionService.stopScreenSharing(this)
                     result.success(null)
                 }
                 "requestTrustedPermissions" -> requestTrustedPermissions(call, result)
@@ -72,6 +72,25 @@ class MainActivity : FlutterActivity() {
                     ) { error ->
                         if (error == null) result.success(null)
                         else result.error("camera_service_failed", error, null)
+                    }
+                }
+                "prepareTrustedCamera" -> {
+                    if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                        result.error("camera_permission_missing", "Grant Camera permission during unattended-access setup", null)
+                    } else {
+                        RDeskProjectionService.setCameraPrepared(this, true) { error ->
+                            if (error == null) result.success(null)
+                            else result.error("camera_standby_failed", error, null)
+                        }
+                    }
+                }
+                "setCameraPrepared" -> {
+                    RDeskProjectionService.setCameraPrepared(
+                        this,
+                        call.argument<Boolean>("enabled") == true
+                    ) { error ->
+                        if (error == null) result.success(null)
+                        else result.error("camera_standby_failed", error, null)
                     }
                 }
                 "setControlEnabled" -> {
