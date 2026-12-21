@@ -22,6 +22,7 @@ class RDeskProjectionService : Service() {
         @Volatile private var microphoneSharing = false
         @Volatile private var cameraSharing = false
         @Volatile private var cameraPrepared = false
+        @Volatile private var appContext: android.content.Context? = null
         @Volatile private var running: RDeskProjectionService? = null
         private val startTimeout = Runnable {
             val callback = pendingStart
@@ -31,7 +32,7 @@ class RDeskProjectionService : Service() {
             microphoneSharing = false
             cameraSharing = false
             cameraPrepared = false
-            running?.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            appContext?.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
                 ?.edit()?.putBoolean(PREF_CAMERA_PREPARED, false)?.apply()
             running?.stopSelf()
             callback?.invoke("Android did not start the RDesk foreground service in time")
@@ -99,6 +100,7 @@ class RDeskProjectionService : Service() {
             enabled: Boolean,
             callback: (String?) -> Unit
         ) {
+            appContext = context.applicationContext
             cameraPrepared = enabled
             context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
                 .edit().putBoolean(PREF_CAMERA_PREPARED, enabled).apply()
@@ -248,7 +250,8 @@ class RDeskProjectionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        cameraPrepared = cameraPrepared || getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(PREF_CAMERA_PREPARED, false)
+        appContext = applicationContext
+        cameraPrepared = cameraPrepared || getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE).getBoolean(PREF_CAMERA_PREPARED, false)
         if (pendingStart == null && !screenSharing && !locationSharing && !microphoneSharing && !cameraSharing && !cameraPrepared) {
             stopSelf(startId)
             return START_NOT_STICKY
@@ -262,6 +265,9 @@ class RDeskProjectionService : Service() {
             locationSharing = false
             microphoneSharing = false
             cameraSharing = false
+            cameraPrepared = false
+            getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean(PREF_CAMERA_PREPARED, false).apply()
             callback?.invoke("Android could not start the RDesk foreground notification")
             stopSelf(startId)
             return START_NOT_STICKY
@@ -279,6 +285,8 @@ class RDeskProjectionService : Service() {
             if (microphoneSharing) add("microphone")
         }
         val detail = when {
+            cameraPrepared && !cameraSharing && !screenSharing && !locationSharing && !microphoneSharing ->
+                "Camera standby is ready for trusted sessions"
             active.isEmpty() -> "RDesk session is active"
             active.size == 1 -> "RDesk is sharing your " + active.first()
             else -> "RDesk is sharing your " + active.dropLast(1).joinToString() + " and " + active.last()
