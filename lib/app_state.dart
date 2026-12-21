@@ -131,6 +131,7 @@ class AppState extends ChangeNotifier {
   // Grants made by the remote owner to this device, refreshed from signaling.
   final remoteTrustedDevices = <String, TrustedDevice>{};
   final _pendingTrustGrants = <String, TrustedDevice>{};
+  final _trustGrantSetupInProgress = <String>{};
   final _trustGrantTimers = <String, Timer>{};
   final _pendingTrustRevocations = <String, Peer>{};
   Peer? activeUnattendedPeer;
@@ -284,6 +285,55 @@ class AppState extends ChangeNotifier {
     if (!_disposed) {
       notifyListeners();
     }
+  }
+
+  /// Request each Android runtime permission only on its first explicit
+  /// unattended-access setup. Later grants only verify current OS state; a
+  /// revoked permission must be restored from Android Settings, not re-prompted.
+  Future<bool> _ensureTrustedPermissionsForGrant(List<String> caps) async {
+    const runtimeCaps = {'camera', 'location', 'audio'};
+    final required = caps.where(runtimeCaps.contains).toSet();
+    if (required.isEmpty) return true;
+
+    final missing = <String>[];
+    for (final cap in required) {
+      if (!await Native.trustedPermissionsGranted([cap])) {
+        missing.add(cap);
+      }
+    }
+    if (missing.isEmpty) return true;
+
+    final attempted = Set<String>.from(
+      jsonDecode(await _store.read(key: 'trusted_permission_attempted') ?? '[]')
+          as List,
+    );
+    final firstAttempt = missing.where((cap) => !attempted.contains(cap)).toList();
+
+    if (firstAttempt.isNotEmpty) {
+      // Persist before opening Android's dialog so process recreation cannot
+      // cause the same capability to be prompted repeatedly.
+      attempted.addAll(firstAttempt);
+      await _store.write(
+        key: 'trusted_permission_attempted',
+        value: jsonEncode(attempted.toList()..sort()),
+      );
+      await Native.requestTrustedPermissions(firstAttempt);
+    }
+
+    final stillMissing = <String>[];
+    for (final cap in required) {
+      if (!await Native.trustedPermissionsGranted([cap])) {
+        stillMissing.add(cap);
+      }
+    }
+    if (stillMissing.isNotEmpty) {
+      _notices.add(
+        'Missing ${stillMissing.join(', ')} permission. Enable it in Android Settings; RDesk will not show the same system prompt again.',
+      );
+      if (!_disposed) notifyListeners();
+      return false;
+    }
+    return true;
   }
 
   // ---------- persistence ----------
@@ -635,6 +685,11 @@ class AppState extends ChangeNotifier {
     required String name,
   }) async {
     final key = _peerConsentKey(peer.id, peer.pub);
+    if (_pendingTrustGrants.containsKey(key) ||
+        _trustGrantSetupInProgress.contains(key)) {
+      _notices.add('Unattended access setup is already in progress');
+      return;
+    }
     if (!paired.any((item) => item.id == peer.id && item.pub == peer.pub)) {
       _notices.add('Pair this device before enabling unattended access');
       return;
@@ -650,13 +705,15 @@ class AppState extends ChangeNotifier {
       );
       return;
     }
+    _trustGrantSetupInProgress.add(key);
     try {
       final permissionsGranted =
-          await Native.requestTrustedPermissions(approved);
+          await _ensureTrustedPermissionsForGrant(approved);
       if (!permissionsGranted) {
-        _notices.add(
-            'Camera, microphone or location permission was not granted. Trust was not enabled.');
-        notifyListeners();
+        _log(
+          'Unattended access not enabled: required Android permission is missing',
+          deviceId: peer.id,
+        );
         return;
       }
       final signature = await identity.sign(trustGrantMessage(
@@ -696,6 +753,8 @@ class AppState extends ChangeNotifier {
       _trustGrantTimers.remove(key)?.cancel();
       _log('Unattended access grant failed: $error', deviceId: peer.id);
       _notices.add('Could not enable unattended access: $error');
+    } finally {
+      _trustGrantSetupInProgress.remove(key);
     }
     notifyListeners();
   }
@@ -786,8 +845,16 @@ class AppState extends ChangeNotifier {
       return;
     }
 
+    final peer = paired.where((p) => p.id == target).firstOrNull;
+    final remoteGrant =
+        peer == null ? null : remoteTrustedDeviceFor(peer.id, peer.pub);
+    final isTrustedUnattended = remoteGrant != null &&
+        isValidUnattendedCapabilities(_outgoingCaps) &&
+        isCapabilitySubset(_outgoingCaps, remoteGrant.caps);
     _notices.add(
-      'Waiting for the other device to approve...',
+      isTrustedUnattended
+          ? 'Connecting to trusted device...'
+          : 'Waiting for the other device to approve...',
     );
   }
 
@@ -984,6 +1051,28 @@ class AppState extends ChangeNotifier {
             .removeWhere((key, value) => value.id == message['peer']);
         unawaited(_persist());
 
+      case 'trust.grant.failed':
+        final peerId = message['peerId'];
+        final peerPub = message['peerPub'];
+        if (peerId is String && peerPub is String) {
+          final key = _peerConsentKey(peerId, peerPub);
+          final pending = _pendingTrustGrants.remove(key);
+          _trustGrantTimers.remove(key)?.cancel();
+          if (pending != null) {
+            final code = message['code'] as String?;
+            final reason = message['reason'] as String?;
+            final reasonSuffix =
+                (reason != null && reason.isNotEmpty) ? ' ($reason)' : '';
+            _log(
+              'Unattended access grant rejected: ${_errorText(code)}$reasonSuffix',
+              deviceId: peerId,
+            );
+            _notices.add(
+              'Could not enable unattended access: ${_errorText(code)}$reasonSuffix',
+            );
+          }
+        }
+
       case 'trust.granted':
         final peerId = message['peerId'];
         final peerPub = message['peerPub'];
@@ -1023,6 +1112,7 @@ class AppState extends ChangeNotifier {
           remoteTrustedDevices.remove(key);
           _pendingTrustRevocations.remove(key);
           _pendingTrustGrants.remove(key);
+          _trustGrantTimers.remove(key)?.cancel();
           unawaited(_persist());
           notifyListeners();
         }
@@ -1053,22 +1143,51 @@ class AppState extends ChangeNotifier {
               break;
             }
           }
-          if (granted &&
-              peer != null &&
-              isValidUnattendedCapabilities(caps)) {
-            remoteTrustedDevices[key] = TrustedDevice(
-              peer: peer,
-              name: 'Trusted by ${formatId(peerId)}',
-              caps: List<String>.from(caps as List),
-              createdAt: message['createdAt'] is int
-                  ? message['createdAt'] as int
-                  : 0,
-              lastConnectedAt: message['lastConnectedAt'] is int
-                  ? message['lastConnectedAt'] as int
-                  : 0,
-            );
+          final validGrant =
+              caps is List && isValidUnattendedCapabilities(caps);
+
+          if (message['direction'] == 'local') {
+            // Reconcile our cached "enabled" badge with the authoritative
+            // Worker record. A stale local cache must never imply active trust.
+            if (granted && peer != null && validGrant) {
+              if (!_pendingTrustRevocations.containsKey(key)) {
+                final previous = trustedDevices[key];
+                trustedDevices[key] = TrustedDevice(
+                  peer: peer,
+                  name: previous?.name ?? 'Device ${formatId(peerId)}',
+                  caps: List<String>.from(caps),
+                  createdAt: message['createdAt'] is int
+                      ? message['createdAt'] as int
+                      : previous?.createdAt ?? 0,
+                  lastConnectedAt: message['lastConnectedAt'] is int
+                      ? message['lastConnectedAt'] as int
+                      : previous?.lastConnectedAt ?? 0,
+                );
+                unawaited(_persist());
+              }
+            } else if (!_pendingTrustGrants.containsKey(key)) {
+              trustedDevices.remove(key);
+              _pendingTrustRevocations.remove(key);
+              unawaited(_persist());
+            }
           } else {
-            remoteTrustedDevices.remove(key);
+            // Backward-compatible default: older Workers only returned the
+            // remote owner's grant, without a direction field.
+            if (granted && peer != null && validGrant) {
+              remoteTrustedDevices[key] = TrustedDevice(
+                peer: peer,
+                name: 'Trusted by ${formatId(peerId)}',
+                caps: List<String>.from(caps),
+                createdAt: message['createdAt'] is int
+                    ? message['createdAt'] as int
+                    : 0,
+                lastConnectedAt: message['lastConnectedAt'] is int
+                    ? message['lastConnectedAt'] as int
+                    : 0,
+              );
+            } else {
+              remoteTrustedDevices.remove(key);
+            }
           }
           notifyListeners();
         }
@@ -1095,7 +1214,7 @@ class AppState extends ChangeNotifier {
               deviceId: id, sessionId: sessionId);
           break;
         }
-        final requestedCaps = List<String>.from(caps as List);
+        final requestedCaps = List<String>.from(caps);
         final pairedPeer = paired.any((p) => p.id == id && p.pub == pub);
         final localGrant = trustedDevices[_peerConsentKey(id, pub)];
         final unattended = message['unattended'] == true &&
@@ -1260,28 +1379,21 @@ class AppState extends ChangeNotifier {
       case 'session.rejected':
         _outgoingTarget = null;
         _outgoingCaps = const [];
-        _log('Outgoing session request rejected');
+        final reason = message['reason'] as String?;
+        final detail = (reason != null && reason.isNotEmpty)
+            ? ' (${_errorText(reason)})'
+            : '';
+        _log('Outgoing session request rejected$detail');
         _notices.add(
-          'The other device declined the connection',
+          'The other device declined the connection$detail',
         );
 
       case 'error':
         _outgoingTarget = null;
         _outgoingCaps = const [];
-        final code = message['code'] as String?;
-        if (_pendingTrustGrants.isNotEmpty) {
-          final pending = _pendingTrustGrants.values.toList();
-          for (final key in _pendingTrustGrants.keys.toList()) {
-            _trustGrantTimers.remove(key)?.cancel();
-            _pendingTrustGrants.remove(key);
-          }
-          _notices.add('Unattended access was rejected by the signaling server: ${_errorText(code)}');
-          for (final grant in pending) {
-            _log('Unattended access grant rejected by signaling server', deviceId: grant.peer.id);
-          }
-        } else {
-          _notices.add(_errorText(code));
-        }
+        // A generic signaling error does not prove that trust.grant failed.
+        // Keep the pending grant until its explicit response or timeout.
+        _notices.add(_errorText(message['code'] as String?));
     }
 
     if (!_disposed) {
