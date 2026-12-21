@@ -125,11 +125,40 @@ class SecurityPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const RDeskPageHeader(
+                    RDeskPageHeader(
                       title: 'Security & privacy',
                       eyebrow: 'DEVICE / TRUST',
                       subtitle:
                           'Review permissions, verify device identity and inspect local security events.',
+                      trailing: IconButton.filledTonal(
+                        tooltip: 'Settings',
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => Scaffold(
+                              appBar: AppBar(title: const Text('Settings')),
+                              body: SafeArea(child: SettingsPage(state: state)),
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.settings_outlined),
+                      ),
+                    ),
+                    RDeskPanel(
+                      padding: EdgeInsets.zero,
+                      child: ListTile(
+                        leading: const Icon(Icons.history_rounded),
+                        title: const Text('Recent activity', style: TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: const Text('Review previous remote sessions'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => Scaffold(
+                              appBar: AppBar(title: const Text('Recent activity')),
+                              body: SafeArea(child: RecentsPage(state: state)),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                     RDeskPanel(
                       child: Column(

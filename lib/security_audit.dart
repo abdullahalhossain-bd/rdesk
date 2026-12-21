@@ -87,8 +87,8 @@ class AuditEvent {
         detail: value,
       );
 
-  static bool verify(List<AuditEvent> events) {
-    var previous = '';
+  static bool verify(List<AuditEvent> events, {String anchor = ''}) {
+    var previous = anchor;
     for (final event in events.reversed) {
       if (event.previousHash != previous || event.hash != event.calculateHash())
         return false;
@@ -97,8 +97,9 @@ class AuditEvent {
     return true;
   }
 
-  static List<AuditEvent> sealNewestFirst(List<AuditEvent> newestFirst) {
-    var previous = '';
+  static List<AuditEvent> sealNewestFirst(List<AuditEvent> newestFirst,
+      {String anchor = ''}) {
+    var previous = anchor;
     final oldestFirst = newestFirst.reversed.toList();
     final sealedOldest = <AuditEvent>[];
     for (final event in oldestFirst) {

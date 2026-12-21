@@ -10,7 +10,6 @@ const capNames = [
   'view',
   'control',
   'files',
-  'clipboard',
   'camera',
   'location',
   'audio'
@@ -62,7 +61,8 @@ bool isValidCapabilities(Object? value, {bool requireVideo = false}) {
   if (!caps.contains('view') &&
       !caps.contains('camera') &&
       !caps.contains('location') &&
-      !caps.contains('audio')) return false;
+      !caps.contains('audio') &&
+      !caps.contains('files')) return false;
   if (caps.contains('control') && !caps.contains('view')) return false;
   return true;
 }
@@ -77,6 +77,14 @@ bool isPinnedPeerKeyAllowed({
 
 bool isCapabilitySubset(List<String> requested, List<String> allowed) =>
     requested.every(allowed.contains);
+
+/// Android MediaProjection requires fresh user consent for every capture.
+/// Screen/control therefore cannot be silently started as unattended access.
+bool isValidUnattendedCapabilities(Object? value) {
+  if (!isValidCapabilities(value)) return false;
+  final caps = (value as List).cast<String>();
+  return !caps.contains('view') && !caps.contains('control');
+}
 
 String trustGrantMessage(
   String hostId,

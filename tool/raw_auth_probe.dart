@@ -36,7 +36,7 @@ Future<void> main() async {
 
     socket.listen(
       (dynamic raw) async {
-        print('SERVER_FRAME type=${raw.runtimeType} data=$raw');
+        print('SERVER_FRAME type=${raw.runtimeType}');
         try {
           if (raw is! String) {
             print('UNEXPECTED_FRAME_TYPE');
@@ -48,6 +48,7 @@ Future<void> main() async {
             return;
           }
 
+          print('SERVER_MESSAGE type=${msg['t']}');
           if (msg['t'] == 'challenge') {
             if (challengeSeen) {
               print('DUPLICATE_CHALLENGE');
@@ -88,10 +89,10 @@ Future<void> main() async {
             print('AUTH_READY deviceId=${msg['deviceId']} expected=${identity.deviceId}');
             if (!done.isCompleted) done.complete();
           } else if (msg['t'] == 'error') {
-            print('SERVER_AUTH_ERROR code=${msg['code']} details=$msg');
+            print('SERVER_AUTH_ERROR code=${msg['code']}');
             if (!done.isCompleted) done.complete();
           } else {
-            print('SERVER_OTHER_MESSAGE $msg');
+            print('SERVER_OTHER_MESSAGE keys=${msg.keys.toList()}');
           }
         } catch (e, st) {
           print('CLIENT_HANDLER_EXCEPTION $e');

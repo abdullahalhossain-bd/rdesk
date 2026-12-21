@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../protocol.dart';
 import 'rdesk_ui.dart';
+import 'other.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.state});
@@ -23,8 +24,9 @@ class _HomePageState extends State<HomePage> {
     'view': ('Screen', Icons.screen_share_outlined),
     'control': ('Control', Icons.touch_app_outlined),
     'files': ('Files', Icons.folder_outlined),
-    'clipboard': ('Clipboard', Icons.content_paste_rounded),
     'camera': ('Camera', Icons.videocam_outlined),
+    'location': ('Live location', Icons.location_on_outlined),
+    'audio': ('Voice', Icons.mic_none_rounded),
   };
 
   @override
@@ -65,26 +67,22 @@ class _HomePageState extends State<HomePage> {
                       title: 'Control centre',
                       subtitle:
                           'Connect to another device, manage trusted devices and monitor your sessions.',
-                      trailing: RDeskStatusBadge(
-                        label: online
-                            ? 'ONLINE'
-                            : connecting
-                                ? 'CONNECTING'
-                                : 'OFFLINE',
-                        color: statusColor,
-                        icon: online
-                            ? Icons.wifi_rounded
-                            : connecting
-                                ? Icons.sync_rounded
-                                : Icons.cloud_off_outlined,
+                      trailing: IconButton.filledTonal(
+                        tooltip: 'Settings',
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => Scaffold(
+                              appBar: AppBar(title: const Text('Settings')),
+                              body: SafeArea(child: SettingsPage(state: state)),
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.settings_outlined),
                       ),
                     ),
                     _identity(state, statusColor, online, connecting),
-                    _quickStats(state),
                     if (state.host != null || state.viewer != null)
                       _activeCard(state),
-                    if (state.host?.caps.contains('camera') == true)
-                      _cameraCard(state),
                     _connectCard(state, online),
                   ],
                 ),
@@ -192,76 +190,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _quickStats(AppState state) {
-    final stats = [
-      _stat('TRUSTED DEVICES', state.paired.length.toString(),
-          Icons.devices_other_rounded),
-      _stat('RECENT SESSIONS', state.recents.length.toString(),
-          Icons.history_rounded),
-      _stat('CAMERA CONSENTS', state.cameraConsents.length.toString(),
-          Icons.videocam_outlined),
-    ];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth < 480) {
-            final itemWidth = (constraints.maxWidth - 10) / 2;
-            return Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                SizedBox(width: itemWidth, child: stats[0]),
-                SizedBox(width: itemWidth, child: stats[1]),
-                SizedBox(width: constraints.maxWidth, child: stats[2]),
-              ],
-            );
-          }
-          return Row(
-            children: [
-              for (var i = 0; i < stats.length; i++) ...[
-                if (i > 0) const SizedBox(width: 10),
-                Expanded(child: stats[i]),
-              ],
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _stat(String label, String value, IconData icon) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      constraints: const BoxConstraints(minHeight: 98),
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainer,
-        borderRadius: BorderRadius.circular(RDeskTokens.radiusMedium),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: colors.primary, size: 18),
-          const SizedBox(height: 8),
-          Text(value,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  fontFeatures: const [FontFeature.tabularFigures()])),
-          const SizedBox(height: 2),
-          Text(label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: .35)),
-        ],
-      ),
-    );
-  }
-
   Widget _activeCard(AppState state) => RDeskPanel(
         accent: true,
         child: Column(
@@ -293,49 +221,6 @@ class _HomePageState extends State<HomePage> {
           ],
         ),
       );
-
-  Widget _cameraCard(AppState state) {
-    final host = state.host;
-    if (host == null) return const SizedBox.shrink();
-    return RDeskPanel(
-      child: ValueListenableBuilder<bool>(
-        valueListenable: host.cameraReady,
-        builder: (context, ready, _) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            RDeskSectionTitle(
-              'Camera',
-              trailing: RDeskStatusBadge(
-                label: ready ? 'LIVE' : 'STARTING',
-                color: ready ? RDeskTokens.danger : RDeskTokens.warning,
-                icon: ready
-                    ? Icons.videocam_rounded
-                    : Icons.hourglass_top_rounded,
-              ),
-            ),
-            Text(
-              ready
-                  ? 'Camera stream is active. Android privacy indicators remain visible.'
-                  : 'Waiting for camera permission and stream startup.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.error),
-                onPressed: ready ? host.stopCamera : null,
-                icon: const Icon(Icons.stop_circle_outlined),
-                label: const Text('Stop camera'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   Widget _connectCard(AppState state, bool online) => RDeskPanel(
         child: Column(
@@ -380,22 +265,32 @@ class _HomePageState extends State<HomePage> {
                     onSelected: (selected) => setState(() {
                       if (selected) {
                         _caps.add(entry.key);
+                        if (entry.key == 'control') _caps.add('view');
                       } else {
                         _caps.remove(entry.key);
+                        if (entry.key == 'view') _caps.remove('control');
                       }
                     }),
                   ),
               ],
             ),
+            if (_caps.isEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Select at least one permission to continue.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+              ),
+            ],
             const SizedBox(height: 15),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: online
+                onPressed: online && _caps.isNotEmpty
                     ? () {
                         FocusScope.of(context).unfocus();
-                        state.connectTo(_id.text,
-                            _caps.isEmpty ? const ['view'] : _caps.toList());
+                        state.connectTo(_id.text, _caps.toList());
                       }
                     : null,
                 icon: const Icon(Icons.link_rounded),

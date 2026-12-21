@@ -1,0 +1,80 @@
+name: Flutter CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze-test-android:
+    name: Analyze, test and compile Android debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Show toolchain
+        run: |
+          flutter --version
+          java -version
+
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Static analysis
+        run: flutter analyze --no-fatal-infos
+
+      - name: Unit and widget tests
+        run: flutter test --reporter expanded
+
+      - name: Compile Android debug APK
+        run: flutter build apk --debug
+
+      - name: Validate production release signing configuration
+        env:
+          RDESK_UPLOAD_STORE_FILE: ${{ runner.temp }}/rdesk-ci.jks
+          RDESK_UPLOAD_STORE_PASSWORD: ci-only-store-password
+          RDESK_UPLOAD_KEY_ALIAS: rdesk-ci
+          RDESK_UPLOAD_KEY_PASSWORD: ci-only-store-password
+        run: |
+          keytool -genkeypair -noprompt -v \
+            -keystore "$RDESK_UPLOAD_STORE_FILE" \
+            -storepass "$RDESK_UPLOAD_STORE_PASSWORD" \
+            -keypass "$RDESK_UPLOAD_KEY_PASSWORD" \
+            -alias "$RDESK_UPLOAD_KEY_ALIAS" \
+            -keyalg RSA -keysize 2048 -validity 2 \
+            -dname "CN=RDesk CI"
+          flutter build apk --release
+
+      - name: Upload verified APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rdesk-android-apks
+          path: |
+            build/app/outputs/flutter-apk/app-debug.apk
+            build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 7

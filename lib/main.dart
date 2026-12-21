@@ -8,7 +8,7 @@ import 'ui/files.dart';
 import 'ui/home.dart';
 import 'ui/active_session.dart';
 import 'ui/devices.dart';
-import 'ui/more.dart';
+import 'ui/other.dart';
 import 'ui/rdesk_ui.dart';
 
 ThemeData _rdeskTheme(Brightness brightness) {
@@ -296,15 +296,14 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final pages = [
       HomePage(state: s),
       DevicesPage(state: s),
-      ActiveSessionPage(state: s),
       const FilesPage(),
-      MorePage(state: s),
+      SecurityPage(state: s),
     ];
 
     return ListenableBuilder(
       listenable: s,
       builder: (context, _) {
-        final wide = MediaQuery.sizeOf(context).width >= 768;
+        final wide = MediaQuery.sizeOf(context).width >= 600;
         final reduceMotion = MediaQuery.of(context).disableAnimations;
         final page = AnimatedSwitcher(
           duration: reduceMotion ? Duration.zero : RDeskTokens.motionStandard,
@@ -366,19 +365,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                                       selectedIcon: Icon(Icons.devices_rounded),
                                       label: Text('Devices')),
                                   NavigationRailDestination(
-                                      icon: Icon(Icons.monitor_heart_outlined),
-                                      selectedIcon:
-                                          Icon(Icons.monitor_heart_rounded),
-                                      label: Text('Session')),
-                                  NavigationRailDestination(
                                       icon: Icon(Icons.folder_outlined),
                                       selectedIcon: Icon(Icons.folder_rounded),
                                       label: Text('Files')),
                                   NavigationRailDestination(
-                                      icon: Icon(Icons.grid_view_rounded),
-                                      selectedIcon:
-                                          Icon(Icons.grid_view_rounded),
-                                      label: Text('More')),
+                                      icon: Icon(Icons.shield_outlined),
+                                      selectedIcon: Icon(Icons.shield_rounded),
+                                      label: Text('Security')),
                                 ],
                               ),
                             ),
@@ -409,17 +402,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                         selectedIcon: Icon(Icons.devices_rounded),
                         label: 'Devices'),
                     NavigationDestination(
-                        icon: Icon(Icons.monitor_heart_outlined),
-                        selectedIcon: Icon(Icons.monitor_heart_rounded),
-                        label: 'Session'),
-                    NavigationDestination(
                         icon: Icon(Icons.folder_outlined),
                         selectedIcon: Icon(Icons.folder_rounded),
                         label: 'Files'),
                     NavigationDestination(
-                        icon: Icon(Icons.grid_view_rounded),
-                        selectedIcon: Icon(Icons.grid_view_rounded),
-                        label: 'More'),
+                        icon: Icon(Icons.shield_outlined),
+                        selectedIcon: Icon(Icons.shield_rounded),
+                        label: 'Security'),
                   ],
                 ),
         );
@@ -556,12 +545,28 @@ class _IncomingCardState extends State<IncomingCard> {
   late final Set<String> _caps = {...widget.req.caps};
   late bool _rememberCamera =
       widget.state.hasCameraConsent(widget.req.fromId, widget.req.fromPub);
+  bool _accepting = false;
+
+  Future<void> _accept() async {
+    if (_accepting) return;
+    setState(() => _accepting = true);
+    try {
+      await widget.state.acceptIncoming(
+        _caps.toList(),
+        rememberCamera: _rememberCamera,
+      );
+    } finally {
+      if (mounted) setState(() => _accepting = false);
+    }
+  }
+
   static const _label = {
     'view': 'See my screen',
     'control': 'Control my device',
     'files': 'Transfer files',
-    'clipboard': 'Share clipboard',
     'camera': 'Live camera view (can run alongside screen sharing)',
+    'location': 'Live location (owner starts sharing manually)',
+    'audio': 'Two-way microphone audio (owner enables manually)',
   };
 
   @override
@@ -625,11 +630,14 @@ class _IncomingCardState extends State<IncomingCard> {
                 onPressed: widget.state.rejectIncoming,
                 child: const Text('Reject')),
             FilledButton(
-                onPressed: _caps.isEmpty
-                    ? null
-                    : () => widget.state.acceptIncoming(_caps.toList(),
-                        rememberCamera: _rememberCamera),
-                child: const Text('Accept')),
+                onPressed: _caps.isEmpty || _accepting ? null : _accept,
+                child: _accepting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Accept')),
           ]),
         ]);
   }

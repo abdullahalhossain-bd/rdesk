@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import '../file_transfer.dart';
 import '../protocol.dart';
 import '../live_location.dart';
 import '../rtc_session.dart';
@@ -208,6 +209,23 @@ class _ViewerScreenState extends State<ViewerScreen> {
     final files = await FilePicker.pickFiles();
     if (files.isEmpty) return;
     final file = files.first;
+    final fileLength = file.lengthSync() ?? await file.length();
+    if (fileLength == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not determine the selected file size')),
+        );
+      }
+      return;
+    }
+    if (fileLength > maxFileBytes) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('File too large (max 25 MB)')),
+        );
+      }
+      return;
+    }
     final bytes = await file.readAsBytes();
     await _s.files?.send(file.name, bytes);
   }

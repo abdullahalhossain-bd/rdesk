@@ -72,15 +72,14 @@ class _DevicesPageState extends State<DevicesPage> {
     }
 
     final name = TextEditingController(text: 'Device ${formatId(peer.id)}');
-    final selected = <String>{'view', 'control'};
+    // Screen capture and remote control always require a fresh session
+    // approval on Android; they must never be offered as unattended grants.
+    final selected = <String>{};
     const labels = {
-      'view': 'View screen',
-      'control': 'Control device',
       'camera': 'Camera',
       'location': 'Live location',
       'audio': 'Voice communication',
       'files': 'File transfer',
-      'clipboard': 'Clipboard',
     };
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
@@ -93,7 +92,7 @@ class _DevicesPageState extends State<DevicesPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                    'The device owner is granting this paired controller access without a new approval prompt. Only the permissions selected here will be allowed.'),
+                    'Grant only the capabilities this trusted device may use without a new approval prompt. Screen sharing and remote control always require a separate approval for each session.'),
                 const SizedBox(height: 12),
                 TextField(
                   controller: name,
@@ -126,7 +125,7 @@ class _DevicesPageState extends State<DevicesPage> {
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Cancel')),
             FilledButton(
-              onPressed: isValidCapabilities(selected.toList())
+              onPressed: isValidUnattendedCapabilities(selected.toList())
                   ? () => Navigator.pop(context, {
                         'name': name.text.trim(),
                         'caps': selected.toList(),
@@ -484,11 +483,16 @@ class _DevicesPageState extends State<DevicesPage> {
                                                                   .onSurfaceVariant)),
                                                 ] else
                                                   Text(
-                                                    state.hasCameraConsent(
-                                                            state.paired[i].id,
-                                                            state.paired[i].pub)
-                                                        ? 'Paired · remembered camera consent only'
-                                                        : 'Paired · session approval required',
+                                                    state.remoteTrustedDeviceFor(
+                                                                state.paired[i].id,
+                                                                state.paired[i].pub) !=
+                                                            null
+                                                        ? 'Owner granted: ${state.remoteTrustedDeviceFor(state.paired[i].id, state.paired[i].pub)!.caps.join(', ')}'
+                                                        : state.hasCameraConsent(
+                                                                state.paired[i].id,
+                                                                state.paired[i].pub)
+                                                            ? 'Paired · remembered camera consent only'
+                                                            : 'Paired · session approval required',
                                                     style: Theme.of(context)
                                                         .textTheme
                                                         .bodySmall
@@ -540,42 +544,63 @@ class _DevicesPageState extends State<DevicesPage> {
                                     ),
                                     const SizedBox(height: 12),
                                     Builder(builder: (context) {
-                                      final grant = state.trustedDeviceFor(
-                                          state.paired[i].id,
-                                          state.paired[i].pub);
-                                      return Row(
+                                      final grant =
+                                          state.remoteTrustedDeviceFor(
+                                              state.paired[i].id,
+                                              state.paired[i].pub);
+                                      return Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
                                         children: [
-                                          Expanded(
-                                            child: OutlinedButton.icon(
-                                              onPressed: canConnect &&
-                                                      grant?.caps.contains(
-                                                              'camera') ==
-                                                          true
-                                                  ? () => state.connectTo(
-                                                      state.paired[i].id,
-                                                      const ['camera'])
-                                                  : null,
-                                              icon: const Icon(
-                                                  Icons.videocam_outlined),
-                                              label: const Text('Camera'),
+                                          if (grant == null)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                  bottom: 8),
+                                              child: Text(
+                                                'Camera and live location stay locked until the other device owner grants those capabilities.',
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(
+                                                        color: colors
+                                                            .onSurfaceVariant),
+                                              ),
                                             ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: OutlinedButton.icon(
-                                              onPressed: canConnect &&
-                                                      grant?.caps.contains(
-                                                              'location') ==
-                                                          true
-                                                  ? () => state.connectTo(
-                                                      state.paired[i].id,
-                                                      const ['location'])
-                                                  : null,
-                                              icon: const Icon(
-                                                  Icons.location_on_outlined),
-                                              label:
-                                                  const Text('Live location'),
-                                            ),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: OutlinedButton.icon(
+                                                  onPressed: canConnect &&
+                                                          grant?.caps.contains(
+                                                                  'camera') ==
+                                                              true
+                                                      ? () => state.connectTo(
+                                                          state.paired[i].id,
+                                                          const ['camera'])
+                                                      : null,
+                                                  icon: const Icon(
+                                                      Icons.videocam_outlined),
+                                                  label: const Text('Camera'),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: OutlinedButton.icon(
+                                                  onPressed: canConnect &&
+                                                          grant?.caps.contains(
+                                                                  'location') ==
+                                                              true
+                                                      ? () => state.connectTo(
+                                                          state.paired[i].id,
+                                                          const ['location'])
+                                                      : null,
+                                                  icon: const Icon(
+                                                      Icons.location_on_outlined),
+                                                  label: const Text(
+                                                      'Live location'),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ],
                                       );
@@ -599,22 +624,37 @@ class _DevicesPageState extends State<DevicesPage> {
                                     SizedBox(
                                       width: double.infinity,
                                       child: OutlinedButton.icon(
-                                        onPressed: state.status == 'online'
+                                        onPressed: state.status == 'online' &&
+                                                !state.isTrustGrantPending(
+                                                    state.paired[i].id,
+                                                    state.paired[i].pub)
                                             ? () => _manageUnattended(
                                                 context, state, state.paired[i])
                                             : null,
-                                        icon: Icon(state.trustedDeviceFor(
-                                                    state.paired[i].id,
-                                                    state.paired[i].pub) ==
-                                                null
-                                            ? Icons.verified_user_outlined
-                                            : Icons.shield_outlined),
-                                        label: Text(state.trustedDeviceFor(
-                                                    state.paired[i].id,
-                                                    state.paired[i].pub) ==
-                                                null
-                                            ? 'Enable unattended access'
-                                            : 'Revoke unattended access'),
+                                        icon: Icon(
+                                          state.isTrustGrantPending(
+                                                  state.paired[i].id,
+                                                  state.paired[i].pub)
+                                              ? Icons.hourglass_top
+                                              : state.trustedDeviceFor(
+                                                          state.paired[i].id,
+                                                          state.paired[i].pub) ==
+                                                      null
+                                                  ? Icons.verified_user_outlined
+                                                  : Icons.shield_outlined,
+                                        ),
+                                        label: Text(
+                                          state.isTrustGrantPending(
+                                                  state.paired[i].id,
+                                                  state.paired[i].pub)
+                                              ? 'Waiting for server confirmation…'
+                                              : state.trustedDeviceFor(
+                                                          state.paired[i].id,
+                                                          state.paired[i].pub) ==
+                                                      null
+                                                  ? 'Enable unattended access'
+                                                  : 'Revoke unattended access',
+                                        ),
                                       ),
                                     ),
                                   ],
