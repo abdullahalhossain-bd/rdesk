@@ -128,12 +128,33 @@ class AppState extends ChangeNotifier {
   final paired = <Peer>[];
   final cameraConsents = <String>{};
   final trustedDevices = <String, TrustedDevice>{};
+  // Grants made by the remote owner to this device, refreshed from signaling.
+  final remoteTrustedDevices = <String, TrustedDevice>{};
   final _pendingTrustGrants = <String, TrustedDevice>{};
   final _pendingTrustRevocations = <String, Peer>{};
   Peer? activeUnattendedPeer;
 
   TrustedDevice? trustedDeviceFor(String id, String pub) =>
       trustedDevices[_peerConsentKey(id, pub)];
+
+  TrustedDevice? remoteTrustedDeviceFor(String id, String pub) =>
+      remoteTrustedDevices[_peerConsentKey(id, pub)];
+
+  void _requestRemoteTrustStatuses() {
+    if (sig == null || status != 'online') return;
+    for (final peer in paired) {
+      _requestRemoteTrustStatus(peer.id, peer.pub);
+    }
+  }
+
+  void _requestRemoteTrustStatus(String peerId, String peerPub) {
+    if (sig == null || status != 'online') return;
+    sig!.send({
+      't': 'trust.status',
+      'peerId': peerId,
+      'peerPub': peerPub,
+    });
+  }
   final recents = <Recent>[];
   final audit = <AuditEvent>[];
   String _auditAnchor = '';
@@ -446,6 +467,7 @@ class AppState extends ChangeNotifier {
       _delay = 2;
 
       _log('Connected to signaling server (device ${client.deviceId})');
+      _requestRemoteTrustStatuses();
       unawaited(_flushPendingTrustRevocations());
     } catch (e) {
       if (!_disposed && generation == _connectionGeneration) {
@@ -934,6 +956,8 @@ class AppState extends ChangeNotifier {
             .removeWhere((key) => key.startsWith('${message['peer']}:'));
         trustedDevices
             .removeWhere((key, value) => value.peer.id == message['peer']);
+        remoteTrustedDevices
+            .removeWhere((key, value) => value.peer.id == message['peer']);
         _pendingTrustGrants
             .removeWhere((key, value) => value.peer.id == message['peer']);
         _pendingTrustRevocations
@@ -975,9 +999,57 @@ class AppState extends ChangeNotifier {
         if (peerId is String && peerPub is String) {
           final key = _peerConsentKey(peerId, peerPub);
           trustedDevices.remove(key);
+          remoteTrustedDevices.remove(key);
           _pendingTrustRevocations.remove(key);
           _pendingTrustGrants.remove(key);
           unawaited(_persist());
+          notifyListeners();
+        }
+
+      case 'trust.status.changed':
+        final peerId = message['peerId'];
+        final peerPub = message['peerPub'];
+        if (peerId is String &&
+            peerPub is String &&
+            paired.any((peer) => peer.id == peerId && peer.pub == peerPub)) {
+          _requestRemoteTrustStatus(peerId, peerPub);
+        }
+
+      case 'trust.status.result':
+        final peerId = message['peerId'];
+        final peerPub = message['peerPub'];
+        final granted = message['granted'];
+        final caps = message['caps'];
+        if (peerId is String &&
+            peerPub is String &&
+            granted is bool &&
+            isValidDeviceIdentity(peerId, peerPub)) {
+          final key = _peerConsentKey(peerId, peerPub);
+          Peer? peer;
+          for (final item in paired) {
+            if (item.id == peerId && item.pub == peerPub) {
+              peer = item;
+              break;
+            }
+          }
+          if (granted &&
+              peer != null &&
+              isValidUnattendedCapabilities(caps)) {
+            remoteTrustedDevices[key] = TrustedDevice(
+              peer: peer,
+              name: 'Trusted by ${formatId(peerId)}',
+              caps: List<String>.from(caps as List),
+              createdAt: message['createdAt'] is int
+                  ? message['createdAt'] as int
+                  : 0,
+              lastConnectedAt: message['lastConnectedAt'] is int
+                  ? message['lastConnectedAt'] as int
+                  : 0,
+            );
+          } else {
+            remoteTrustedDevices.remove(key);
+          }
+          notifyListeners();
         }
 
       case 'session.incoming':
