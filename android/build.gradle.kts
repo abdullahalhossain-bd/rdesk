@@ -15,10 +15,9 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+// Register callbacks for every project before evaluationDependsOn below can
+// force any Android project to evaluate.
 subprojects {
-    // Register before evaluationDependsOn forces the app project to evaluate.
-    // The callback then overrides plugin-local compileSdk values after each
-    // Android subproject script has applied its own configuration.
     afterEvaluate {
         if (plugins.hasPlugin("com.android.application") || plugins.hasPlugin("com.android.library")) {
             extensions.configure<com.android.build.gradle.BaseExtension> {
@@ -26,6 +25,9 @@ subprojects {
             }
         }
     }
+}
+
+subprojects {
     project.evaluationDependsOn(":app")
     plugins.withId("com.android.application") {
         extensions.configure<com.android.build.gradle.BaseExtension> {
