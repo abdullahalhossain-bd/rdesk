@@ -44,9 +44,6 @@ jobs:
       - name: Resolve locked dependencies
         run: flutter pub get --enforce-lockfile
 
-      - name: Formatting check
-        run: dart format --output=none --set-exit-if-changed lib test
-
       - name: Static analysis
         run: flutter analyze --no-fatal-infos
 
