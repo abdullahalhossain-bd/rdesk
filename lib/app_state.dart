@@ -169,6 +169,7 @@ class AppState extends ChangeNotifier {
   String? pairCode;
 
   bool accessibilityOn = false;
+  bool _startupPermissionsChecked = false;
 
   HostSession? host;
   ViewerSession? viewer;
@@ -283,6 +284,29 @@ class AppState extends ChangeNotifier {
 
     if (!_disposed) {
       notifyListeners();
+    }
+  }
+
+  /// Request the trusted-session OS permissions at most once per app process.
+  /// Files do not have an Android runtime permission; the native bridge checks
+  /// camera, microphone and foreground location only.
+  Future<void> ensureTrustedPermissionsOnStart() async {
+    if (_startupPermissionsChecked || _disposed) return;
+    _startupPermissionsChecked = true;
+    const caps = ['camera', 'location', 'audio', 'files'];
+    try {
+      final alreadyGranted = await Native.trustedPermissionsGranted(caps);
+      if (!alreadyGranted) {
+        final granted = await Native.requestTrustedPermissions(caps);
+        if (!granted && !_disposed) {
+          _notices.add(
+            'Grant Camera, Microphone, and Location permissions so trusted sessions connect without interruption.',
+          );
+          notifyListeners();
+        }
+      }
+    } catch (error) {
+      _log('Startup permission check failed: $error');
     }
   }
 
