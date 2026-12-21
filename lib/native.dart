@@ -12,12 +12,14 @@ class Native {
       .where((event) => event is Map)
       .map((event) => Map<String, dynamic>.from(event as Map));
 
-  static Future<bool> requestTrustedPermissions(List<String> caps) async {
+  static Future<bool> requestTrustedPermissions(
+      List<String> caps, {bool forUnattendedSetup = false}) async {
     if (!_ok) return true;
     return await _ch.invokeMethod<bool>('requestTrustedPermissions', {
           'camera': caps.contains('camera'),
           'location': caps.contains('location'),
-          'audio': caps.contains('audio')
+          'audio': caps.contains('audio'),
+          'unattendedSetup': forUnattendedSetup,
         }) ??
         false;
   }
