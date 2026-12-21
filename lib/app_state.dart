@@ -993,10 +993,15 @@ class AppState extends ChangeNotifier {
           _trustGrantTimers.remove(key)?.cancel();
           if (pending != null) {
             final code = message['code'] as String?;
-            _log('Unattended access grant rejected: ${_errorText(code)}',
-                deviceId: peerId);
+            final reason = message['reason'] as String?;
+            final reasonSuffix =
+                (reason != null && reason.isNotEmpty) ? ' ($reason)' : '';
+            _log(
+              'Unattended access grant rejected: ${_errorText(code)}$reasonSuffix',
+              deviceId: peerId,
+            );
             _notices.add(
-              'Could not enable unattended access: ${_errorText(code)}',
+              'Could not enable unattended access: ${_errorText(code)}$reasonSuffix',
             );
           }
         }
@@ -1040,6 +1045,7 @@ class AppState extends ChangeNotifier {
           remoteTrustedDevices.remove(key);
           _pendingTrustRevocations.remove(key);
           _pendingTrustGrants.remove(key);
+          _trustGrantTimers.remove(key)?.cancel();
           unawaited(_persist());
           notifyListeners();
         }
