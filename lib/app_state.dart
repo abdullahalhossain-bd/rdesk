@@ -686,7 +686,7 @@ class AppState extends ChangeNotifier {
   }) async {
     final key = _peerConsentKey(peer.id, peer.pub);
     if (_pendingTrustGrants.containsKey(key) ||
-        !_trustGrantSetupInProgress.add(key)) {
+        _trustGrantSetupInProgress.contains(key)) {
       _notices.add('Unattended access setup is already in progress');
       return;
     }
@@ -705,6 +705,7 @@ class AppState extends ChangeNotifier {
       );
       return;
     }
+    _trustGrantSetupInProgress.add(key);
     try {
       final permissionsGranted =
           await _ensureTrustedPermissionsForGrant(approved);
