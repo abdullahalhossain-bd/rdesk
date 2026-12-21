@@ -339,7 +339,10 @@ class AppState extends ChangeNotifier {
         key: 'trusted_permission_attempted',
         value: jsonEncode(attempted.toList()..sort()),
       );
-      await Native.requestTrustedPermissions(firstAttempt);
+      await Native.requestTrustedPermissions(
+        firstAttempt,
+        forUnattendedSetup: true,
+      );
     }
 
     final stillMissing = <String>[];
