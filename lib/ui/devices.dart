@@ -539,9 +539,10 @@ class _DevicesPageState extends State<DevicesPage> {
                                     ),
                                     const SizedBox(height: 12),
                                     Builder(builder: (context) {
-                                      final grant = state.trustedDeviceFor(
-                                          state.paired[i].id,
-                                          state.paired[i].pub);
+                                      final grant =
+                                          state.remoteTrustedDeviceFor(
+                                              state.paired[i].id,
+                                              state.paired[i].pub);
                                       return Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
@@ -551,7 +552,7 @@ class _DevicesPageState extends State<DevicesPage> {
                                               padding: const EdgeInsets.only(
                                                   bottom: 8),
                                               child: Text(
-                                                'Camera and live location are locked until you select them in Enable unattended access.',
+                                                'Camera and live location stay locked until the other device owner grants those capabilities.',
                                                 style: Theme.of(context)
                                                     .textTheme
                                                     .bodySmall
