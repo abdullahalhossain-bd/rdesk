@@ -131,9 +131,10 @@ class MainActivity : FlutterActivity() {
             }
         }
         val needsForegroundNotification =
-            call.argument<Boolean>("camera") == true ||
-                call.argument<Boolean>("location") == true ||
-                call.argument<Boolean>("audio") == true
+            call.argument<Boolean>("unattendedSetup") == true &&
+                (call.argument<Boolean>("camera") == true ||
+                    call.argument<Boolean>("location") == true ||
+                    call.argument<Boolean>("audio") == true)
         if (Build.VERSION.SDK_INT >= 33 && needsForegroundNotification &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requested.add(Manifest.permission.POST_NOTIFICATIONS)
