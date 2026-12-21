@@ -16,6 +16,16 @@ subprojects {
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
 subprojects {
+    // Register before evaluationDependsOn forces the app project to evaluate.
+    // The callback then overrides plugin-local compileSdk values after each
+    // Android subproject script has applied its own configuration.
+    afterEvaluate {
+        if (plugins.hasPlugin("com.android.application") || plugins.hasPlugin("com.android.library")) {
+            extensions.configure<com.android.build.gradle.BaseExtension> {
+                compileSdkVersion(36)
+            }
+        }
+    }
     project.evaluationDependsOn(":app")
     plugins.withId("com.android.application") {
         extensions.configure<com.android.build.gradle.BaseExtension> {
@@ -33,15 +43,3 @@ tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
 
-// Some Android plugins still declare an older compileSdk in their own build files.
-// Apply the app's supported compile SDK after each Android subproject has evaluated
-// so AAR metadata checks use the same API level as the host application.
-subprojects {
-    afterEvaluate {
-        if (plugins.hasPlugin("com.android.application") || plugins.hasPlugin("com.android.library")) {
-            extensions.configure<com.android.build.gradle.BaseExtension> {
-                compileSdkVersion(36)
-            }
-        }
-    }
-}
