@@ -72,15 +72,14 @@ class _DevicesPageState extends State<DevicesPage> {
     }
 
     final name = TextEditingController(text: 'Device ${formatId(peer.id)}');
-    final selected = <String>{'view', 'control'};
+    // Screen capture and remote control always require a fresh session
+    // approval on Android; they must never be offered as unattended grants.
+    final selected = <String>{};
     const labels = {
-      'view': 'View screen',
-      'control': 'Control device',
       'camera': 'Camera',
       'location': 'Live location',
       'audio': 'Voice communication',
       'files': 'File transfer',
-      'clipboard': 'Clipboard',
     };
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
@@ -93,7 +92,7 @@ class _DevicesPageState extends State<DevicesPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                    'The device owner is granting this paired controller access without a new approval prompt. Only the permissions selected here will be allowed.'),
+                    'Grant only the capabilities this trusted device may use without a new approval prompt. Screen sharing and remote control always require a separate approval for each session.'),
                 const SizedBox(height: 12),
                 TextField(
                   controller: name,
@@ -126,7 +125,7 @@ class _DevicesPageState extends State<DevicesPage> {
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Cancel')),
             FilledButton(
-              onPressed: isValidCapabilities(selected.toList())
+              onPressed: isValidUnattendedCapabilities(selected.toList())
                   ? () => Navigator.pop(context, {
                         'name': name.text.trim(),
                         'caps': selected.toList(),
