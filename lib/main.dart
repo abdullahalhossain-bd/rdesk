@@ -8,7 +8,7 @@ import 'ui/files.dart';
 import 'ui/home.dart';
 import 'ui/active_session.dart';
 import 'ui/devices.dart';
-import 'ui/more.dart';
+import 'ui/other.dart';
 import 'ui/rdesk_ui.dart';
 
 ThemeData _rdeskTheme(Brightness brightness) {
@@ -296,9 +296,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final pages = [
       HomePage(state: s),
       DevicesPage(state: s),
-      ActiveSessionPage(state: s),
       const FilesPage(),
-      MorePage(state: s),
+      SecurityPage(state: s),
     ];
 
     return ListenableBuilder(
@@ -366,19 +365,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                                       selectedIcon: Icon(Icons.devices_rounded),
                                       label: Text('Devices')),
                                   NavigationRailDestination(
-                                      icon: Icon(Icons.monitor_heart_outlined),
-                                      selectedIcon:
-                                          Icon(Icons.monitor_heart_rounded),
-                                      label: Text('Session')),
-                                  NavigationRailDestination(
                                       icon: Icon(Icons.folder_outlined),
                                       selectedIcon: Icon(Icons.folder_rounded),
                                       label: Text('Files')),
                                   NavigationRailDestination(
-                                      icon: Icon(Icons.grid_view_rounded),
-                                      selectedIcon:
-                                          Icon(Icons.grid_view_rounded),
-                                      label: Text('More')),
+                                      icon: Icon(Icons.shield_outlined),
+                                      selectedIcon: Icon(Icons.shield_rounded),
+                                      label: Text('Security')),
                                 ],
                               ),
                             ),
@@ -409,17 +402,15 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                         selectedIcon: Icon(Icons.devices_rounded),
                         label: 'Devices'),
                     NavigationDestination(
-                        icon: Icon(Icons.monitor_heart_outlined),
-                        selectedIcon: Icon(Icons.monitor_heart_rounded),
-                        label: 'Session'),
                     NavigationDestination(
                         icon: Icon(Icons.folder_outlined),
                         selectedIcon: Icon(Icons.folder_rounded),
                         label: 'Files'),
                     NavigationDestination(
-                        icon: Icon(Icons.grid_view_rounded),
-                        selectedIcon: Icon(Icons.grid_view_rounded),
-                        label: 'More'),
+                        icon: Icon(Icons.shield_outlined),
+                        selectedIcon: Icon(Icons.shield_rounded),
+                        label: 'Security'),
+                    NavigationDestination(
                   ],
                 ),
         );
