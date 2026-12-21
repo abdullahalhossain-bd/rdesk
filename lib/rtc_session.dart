@@ -9,17 +9,28 @@ import 'protocol.dart';
 import 'signaling.dart';
 
 Map<String, dynamic> rtcConfig(Json? turn) {
-  final urls = (turn?['urls'] as List?)?.cast<String>() ?? const <String>[];
+  final rawUrls = turn?['urls'];
+  final turnUrls = rawUrls is List
+      ? rawUrls.whereType<String>().where((url) => url.isNotEmpty).toList()
+      : <String>[];
+  final username = turn?['username'];
+  final credential = turn?['credential'];
+  final iceServers = <Map<String, dynamic>>[
+    const {'urls': ['stun:stun.l.google.com:19302']},
+    if (turnUrls.isNotEmpty &&
+        username is String &&
+        username.isNotEmpty &&
+        credential is String &&
+        credential.isNotEmpty)
+      {
+        'urls': turnUrls,
+        'username': username,
+        'credential': credential,
+      },
+  ];
   return {
     'sdpSemantics': 'unified-plan',
-    'iceServers': [
-      if (urls.isNotEmpty)
-        {
-          'urls': urls,
-          'username': turn!['username'],
-          'credential': turn['credential']
-        },
-    ],
+    'iceServers': iceServers,
   };
 }
 
