@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - fix/production-readiness-2026-12-21
   pull_request:
     branches:
       - main
@@ -14,7 +13,7 @@ permissions:
 
 concurrency:
   group: flutter-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   analyze-test-android:
@@ -44,6 +43,9 @@ jobs:
 
       - name: Resolve locked dependencies
         run: flutter pub get --enforce-lockfile
+
+      - name: Formatting check
+        run: dart format --output=none --set-exit-if-changed lib test
 
       - name: Static analysis
         run: flutter analyze --no-fatal-infos
