@@ -380,12 +380,12 @@ class _DevicesPageState extends State<DevicesPage> {
                     if (state.paired.isEmpty)
                       const RDeskEmptyState(
                         icon: Icons.devices_other_outlined,
-                        title: 'No trusted devices yet',
+                        title: 'No paired devices yet',
                         message:
                             'Your paired devices will appear here. You can still request a one-time connection from Home without pairing.',
                       )
                     else ...[
-                      RDeskSectionTitle('Trusted devices',
+                      RDeskSectionTitle('Paired devices',
                           trailing: Text('${state.paired.length}',
                               style: Theme.of(context)
                                   .textTheme

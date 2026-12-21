@@ -131,6 +131,7 @@ class AppState extends ChangeNotifier {
   // Grants made by the remote owner to this device, refreshed from signaling.
   final remoteTrustedDevices = <String, TrustedDevice>{};
   final _pendingTrustGrants = <String, TrustedDevice>{};
+  final _trustGrantSetupInProgress = <String>{};
   final _trustGrantTimers = <String, Timer>{};
   final _pendingTrustRevocations = <String, Peer>{};
   Peer? activeUnattendedPeer;
@@ -684,8 +685,9 @@ class AppState extends ChangeNotifier {
     required String name,
   }) async {
     final key = _peerConsentKey(peer.id, peer.pub);
-    if (_pendingTrustGrants.containsKey(key)) {
-      _notices.add('Unattended access request is already pending');
+    if (_pendingTrustGrants.containsKey(key) ||
+        !_trustGrantSetupInProgress.add(key)) {
+      _notices.add('Unattended access setup is already in progress');
       return;
     }
     if (!paired.any((item) => item.id == peer.id && item.pub == peer.pub)) {
@@ -750,6 +752,8 @@ class AppState extends ChangeNotifier {
       _trustGrantTimers.remove(key)?.cancel();
       _log('Unattended access grant failed: $error', deviceId: peer.id);
       _notices.add('Could not enable unattended access: $error');
+    } finally {
+      _trustGrantSetupInProgress.remove(key);
     }
     notifyListeners();
   }
