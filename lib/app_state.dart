@@ -274,6 +274,7 @@ class AppState extends ChangeNotifier {
     }
 
     await refreshAccessibility();
+    await _restoreTrustedCameraStandby();
 
     // Automatically connect every time the app starts.
     unawaited(connect());
@@ -284,6 +285,24 @@ class AppState extends ChangeNotifier {
 
     if (!_disposed) {
       notifyListeners();
+    }
+  }
+
+  /// Re-arm the camera foreground service while the app is visible after a
+  /// process restart. No runtime permission dialog is shown here.
+  Future<void> _restoreTrustedCameraStandby() async {
+    final hasCameraGrant = trustedDevices.values.any(
+      (device) => device.caps.contains('camera'),
+    );
+    if (!hasCameraGrant) return;
+    try {
+      if (!await Native.trustedPermissionsGranted(const ['camera'])) {
+        _log('Trusted camera standby unavailable: Android camera permission was revoked');
+        return;
+      }
+      await Native.prepareTrustedCamera();
+    } catch (error) {
+      _log('Trusted camera standby service could not be restored: $error');
     }
   }
 
@@ -716,6 +735,11 @@ class AppState extends ChangeNotifier {
         );
         return;
       }
+      if (approved.contains('camera')) {
+        // Start the camera-typed foreground service while this setup screen is
+        // visible. It remains in transparent standby for later trusted requests.
+        await Native.prepareTrustedCamera();
+      }
       final signature = await identity.sign(trustGrantMessage(
         identity.deviceId,
         identity.pub,
@@ -735,6 +759,9 @@ class AppState extends ChangeNotifier {
         if (_pendingTrustGrants.remove(key) != null) {
           _log('Unattended access grant timed out waiting for server confirmation', deviceId: peer.id);
           _notices.add('The signaling server did not confirm unattended access. Check that the latest Worker is deployed and the device is online.');
+          if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
+            unawaited(Native.setCameraPrepared(false));
+          }
           notifyListeners();
         }
         _trustGrantTimers.remove(key);
@@ -751,6 +778,9 @@ class AppState extends ChangeNotifier {
     } catch (error) {
       _pendingTrustGrants.remove(key);
       _trustGrantTimers.remove(key)?.cancel();
+      if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
+        unawaited(Native.setCameraPrepared(false));
+      }
       _log('Unattended access grant failed: $error', deviceId: peer.id);
       _notices.add('Could not enable unattended access: $error');
     } finally {
@@ -762,6 +792,9 @@ class AppState extends ChangeNotifier {
   Future<void> revokeUnattended(Peer peer) async {
     final key = _peerConsentKey(peer.id, peer.pub);
     trustedDevices.remove(key);
+    if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
+      unawaited(Native.setCameraPrepared(false));
+    }
     _pendingTrustGrants.remove(key);
     _trustGrantTimers.remove(key)?.cancel();
     _pendingTrustRevocations[key] = peer;
@@ -1059,6 +1092,9 @@ class AppState extends ChangeNotifier {
           final pending = _pendingTrustGrants.remove(key);
           _trustGrantTimers.remove(key)?.cancel();
           if (pending != null) {
+            if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
+              unawaited(Native.setCameraPrepared(false));
+            }
             final code = message['code'] as String?;
             final reason = message['reason'] as String?;
             final reasonSuffix =
@@ -1099,6 +1135,7 @@ class AppState extends ChangeNotifier {
               lastConnectedAt: 0,
             );
             unawaited(_persist());
+            if (caps.contains('camera')) unawaited(_restoreTrustedCameraStandby());
             _notices.add('Unattended access enabled for ${formatId(peerId)}');
           }
         }
@@ -1109,6 +1146,9 @@ class AppState extends ChangeNotifier {
         if (peerId is String && peerPub is String) {
           final key = _peerConsentKey(peerId, peerPub);
           trustedDevices.remove(key);
+          if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
+            unawaited(Native.setCameraPrepared(false));
+          }
           remoteTrustedDevices.remove(key);
           _pendingTrustRevocations.remove(key);
           _pendingTrustGrants.remove(key);
@@ -1306,6 +1346,11 @@ class AppState extends ChangeNotifier {
               granted,
               reason,
               request.sessionId,
+            ),
+            onDiagnostic: (detail) => _log(
+              detail,
+              deviceId: request.fromId,
+              sessionId: request.sessionId,
             ),
           );
 
