@@ -163,9 +163,7 @@ class MainActivity : FlutterActivity() {
             call.argument<Boolean>("camera") == true ||
                 call.argument<Boolean>("location") == true ||
                 call.argument<Boolean>("audio") == true
-        val notificationOk = !needsForegroundNotification || Build.VERSION.SDK_INT < 33 ||
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        return cameraOk && audioOk && locationOk && notificationOk
+        return cameraOk && audioOk && locationOk
     }
 
     private fun startLocationSharing(result: MethodChannel.Result) {
@@ -262,8 +260,6 @@ class MainActivity : FlutterActivity() {
                 checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
             val audioOk = !pendingTrustedAudio ||
                 checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            val notificationOk = !pendingTrustedNotification || Build.VERSION.SDK_INT < 33 ||
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
             pendingTrustedAudio = false
             pendingTrustedNotification = false
             val locationOk = !pendingTrustedLocation ||
@@ -271,7 +267,7 @@ class MainActivity : FlutterActivity() {
                 checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
             pendingTrustedCamera = false
             pendingTrustedLocation = false
-            result.success(cameraOk && locationOk && audioOk && notificationOk)
+            result.success(cameraOk && locationOk && audioOk)
             return
         }
     }
