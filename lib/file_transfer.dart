@@ -43,6 +43,14 @@ class FileTransfer {
   Future<void> _sendQueue = Future<void>.value();
   bool _disposed = false;
   bool _finishing = false;
+  Timer? _receiveTimeout;
+
+  void _armReceiveTimeout() {
+    _receiveTimeout?.cancel();
+    _receiveTimeout = Timer(const Duration(minutes: 5), () {
+      if (!_disposed && _buf != null) _abort('transfer timed out');
+    });
+  }
 
   Future<void> send(String name, Uint8List bytes) {
     final task = _sendQueue.then((_) => _sendFile(name, bytes));
@@ -99,6 +107,7 @@ class FileTransfer {
       if (m.isBinary) {
         if (_buf == null) return;
         _buf!.add(m.binary);
+        _armReceiveTimeout();
         if (_buf!.length > _size) {
           _abort('received more data than announced');
           return;
@@ -136,6 +145,7 @@ class FileTransfer {
         _size = size;
         _hash = hash;
         _buf = BytesBuilder(copy: false);
+        _armReceiveTimeout();
         progress.value = 0;
         status.value = 'Receiving $_name...';
       } else if (j['k'] == 'end') {
@@ -143,6 +153,8 @@ class FileTransfer {
           _abort('unexpected transfer end');
           return;
         }
+        _receiveTimeout?.cancel();
+        _receiveTimeout = null;
         unawaited(_finish());
       } else {
         _abort('unknown transfer message');
@@ -153,6 +165,8 @@ class FileTransfer {
   }
 
   void _abort(String why) {
+    _receiveTimeout?.cancel();
+    _receiveTimeout = null;
     _buf = null;
     progress.value = null;
     status.value = 'Transfer aborted: $why';
@@ -194,6 +208,8 @@ class FileTransfer {
 
   void dispose() {
     _disposed = true;
+    _receiveTimeout?.cancel();
+    _receiveTimeout = null;
     _buf = null;
     status.dispose();
     progress.dispose();
