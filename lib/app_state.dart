@@ -1143,6 +1143,11 @@ class AppState extends ChangeNotifier {
             unawaited(_persist());
             if (caps.contains('camera')) unawaited(restoreTrustedCameraStandby());
             _notices.add('Unattended access enabled for ${formatId(peerId)}');
+          } else if (pending != null) {
+            if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
+              unawaited(Native.setCameraPrepared(false));
+            }
+            _log('Unattended access grant acknowledgement did not match the pending request', deviceId: peerId);
           }
         }
 
