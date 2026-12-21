@@ -131,6 +131,7 @@ class AppState extends ChangeNotifier {
   // Grants made by the remote owner to this device, refreshed from signaling.
   final remoteTrustedDevices = <String, TrustedDevice>{};
   final _pendingTrustGrants = <String, TrustedDevice>{};
+  final _trustGrantTimers = <String, Timer>{};
   final _pendingTrustRevocations = <String, Peer>{};
   Peer? activeUnattendedPeer;
 
@@ -669,6 +670,15 @@ class AppState extends ChangeNotifier {
         createdAt: DateTime.now().millisecondsSinceEpoch,
         lastConnectedAt: 0,
       );
+      _trustGrantTimers.remove(key)?.cancel();
+      _trustGrantTimers[key] = Timer(const Duration(seconds: 20), () {
+        if (_pendingTrustGrants.remove(key) != null) {
+          _log('Unattended access grant timed out waiting for server confirmation', deviceId: peer.id);
+          _notices.add('The signaling server did not confirm unattended access. Check that the latest Worker is deployed and the device is online.');
+          notifyListeners();
+        }
+        _trustGrantTimers.remove(key);
+      });
       sig!.send({
         't': 'trust.grant',
         'peerId': peer.id,
@@ -680,6 +690,7 @@ class AppState extends ChangeNotifier {
       _notices.add('Unattended access approval sent to the signaling server');
     } catch (error) {
       _pendingTrustGrants.remove(key);
+      _trustGrantTimers.remove(key)?.cancel();
       _log('Unattended access grant failed: $error', deviceId: peer.id);
       _notices.add('Could not enable unattended access: $error');
     }
@@ -690,6 +701,7 @@ class AppState extends ChangeNotifier {
     final key = _peerConsentKey(peer.id, peer.pub);
     trustedDevices.remove(key);
     _pendingTrustGrants.remove(key);
+    _trustGrantTimers.remove(key)?.cancel();
     _pendingTrustRevocations[key] = peer;
     await _persist();
     await _sendTrustRevoke(peer);
@@ -975,6 +987,7 @@ class AppState extends ChangeNotifier {
             isValidCapabilities(caps)) {
           final key = _peerConsentKey(peerId, peerPub);
           final pending = _pendingTrustGrants.remove(key);
+          _trustGrantTimers.remove(key)?.cancel();
           if (pending != null &&
               caps.length == pending.caps.length &&
               isCapabilitySubset(List<String>.from(caps), pending.caps) &&
@@ -1247,9 +1260,20 @@ class AppState extends ChangeNotifier {
       case 'error':
         _outgoingTarget = null;
         _outgoingCaps = const [];
-        _notices.add(
-          _errorText(message['code'] as String?),
-        );
+        final code = message['code'] as String?;
+        if (_pendingTrustGrants.isNotEmpty) {
+          final pending = _pendingTrustGrants.values.toList();
+          for (final key in _pendingTrustGrants.keys.toList()) {
+            _trustGrantTimers.remove(key)?.cancel();
+            _pendingTrustGrants.remove(key);
+          }
+          _notices.add('Unattended access was rejected by the signaling server: ${_errorText(code)}');
+          for (final grant in pending) {
+            _log('Unattended access grant rejected by signaling server', deviceId: grant.peer.id);
+          }
+        } else {
+          _notices.add(_errorText(code));
+        }
     }
 
     if (!_disposed) {
@@ -1263,6 +1287,7 @@ class AppState extends ChangeNotifier {
         'too_many_requests' => 'Too many attempts, wait a minute',
         'bad_caps' => 'Select valid permissions',
         'bad_trust' => 'The trusted-device request is invalid',
+        'unknown_message' => 'The signaling Worker does not support this request. Deploy the latest RDesk Worker version.',
         'trust_revoked' => 'Unattended access was revoked',
         'bad_signature' => 'Security verification failed',
         _ => 'Error: $code',
