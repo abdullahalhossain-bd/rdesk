@@ -274,7 +274,6 @@ class AppState extends ChangeNotifier {
     }
 
     await refreshAccessibility();
-    await _restoreTrustedCameraStandby();
 
     // Automatically connect every time the app starts.
     unawaited(connect());
@@ -290,7 +289,7 @@ class AppState extends ChangeNotifier {
 
   /// Re-arm the camera foreground service while the app is visible after a
   /// process restart. No runtime permission dialog is shown here.
-  Future<void> _restoreTrustedCameraStandby() async {
+  Future<void> restoreTrustedCameraStandby() async {
     final hasCameraGrant = trustedDevices.values.any(
       (device) => device.caps.contains('camera'),
     );
@@ -1135,7 +1134,7 @@ class AppState extends ChangeNotifier {
               lastConnectedAt: 0,
             );
             unawaited(_persist());
-            if (caps.contains('camera')) unawaited(_restoreTrustedCameraStandby());
+            if (caps.contains('camera')) unawaited(restoreTrustedCameraStandby());
             _notices.add('Unattended access enabled for ${formatId(peerId)}');
           }
         }
