@@ -265,22 +265,32 @@ class _HomePageState extends State<HomePage> {
                     onSelected: (selected) => setState(() {
                       if (selected) {
                         _caps.add(entry.key);
+                        if (entry.key == 'control') _caps.add('view');
                       } else {
                         _caps.remove(entry.key);
+                        if (entry.key == 'view') _caps.remove('control');
                       }
                     }),
                   ),
               ],
             ),
+            if (_caps.isEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Select at least one permission to continue.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+              ),
+            ],
             const SizedBox(height: 15),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: online
+                onPressed: online && _caps.isNotEmpty
                     ? () {
                         FocusScope.of(context).unfocus();
-                        state.connectTo(_id.text,
-                            _caps.isEmpty ? const ['view'] : _caps.toList());
+                        state.connectTo(_id.text, _caps.toList());
                       }
                     : null,
                 icon: const Icon(Icons.link_rounded),
