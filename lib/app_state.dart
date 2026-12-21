@@ -1155,7 +1155,7 @@ class AppState extends ChangeNotifier {
                 trustedDevices[key] = TrustedDevice(
                   peer: peer,
                   name: previous?.name ?? 'Device ${formatId(peerId)}',
-                  caps: List<String>.from(caps as List),
+                  caps: List<String>.from(caps),
                   createdAt: message['createdAt'] is int
                       ? message['createdAt'] as int
                       : previous?.createdAt ?? 0,
@@ -1177,7 +1177,7 @@ class AppState extends ChangeNotifier {
               remoteTrustedDevices[key] = TrustedDevice(
                 peer: peer,
                 name: 'Trusted by ${formatId(peerId)}',
-                caps: List<String>.from(caps as List),
+                caps: List<String>.from(caps),
                 createdAt: message['createdAt'] is int
                     ? message['createdAt'] as int
                     : 0,
@@ -1214,7 +1214,7 @@ class AppState extends ChangeNotifier {
               deviceId: id, sessionId: sessionId);
           break;
         }
-        final requestedCaps = List<String>.from(caps as List);
+        final requestedCaps = List<String>.from(caps);
         final pairedPeer = paired.any((p) => p.id == id && p.pub == pub);
         final localGrant = trustedDevices[_peerConsentKey(id, pub)];
         final unattended = message['unattended'] == true &&
