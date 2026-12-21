@@ -438,7 +438,7 @@ class HostSession extends RtcSession {
             track.onEnded = () {
               cameraReady.value = false;
               unawaited(Native.setCameraSharing(false));
-              onDiagnostic?.call('Camera video track ended unexpectedly');
+              onDiagnostic?.call('Camera video track failed unexpectedly');
             };
           }
           cameraReady.value = _cameraStream!.getVideoTracks().isNotEmpty;
@@ -466,7 +466,10 @@ class HostSession extends RtcSession {
             await Native.setCameraSharing(false);
           } catch (_) {}
           cameraReady.value = false;
-          onDiagnostic?.call('Camera capture startup failed: $e');
+          final trace = st.toString();
+          onDiagnostic?.call(
+            'Camera capture startup failed: $e\\n${trace.length > 3000 ? trace.substring(0, 3000) : trace}',
+          );
           // Camera is optional when another approved capability (such as screen)
           // is already available. Do not tear down a working screen session.
         }
