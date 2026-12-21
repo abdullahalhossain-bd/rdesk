@@ -169,7 +169,6 @@ class AppState extends ChangeNotifier {
   String? pairCode;
 
   bool accessibilityOn = false;
-  bool _startupPermissionsChecked = false;
 
   HostSession? host;
   ViewerSession? viewer;
@@ -287,27 +286,53 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// Request the trusted-session OS permissions at most once per app process.
-  /// Files do not have an Android runtime permission; the native bridge checks
-  /// camera, microphone and foreground location only.
-  Future<void> ensureTrustedPermissionsOnStart() async {
-    if (_startupPermissionsChecked || _disposed) return;
-    _startupPermissionsChecked = true;
-    const caps = ['camera', 'location', 'audio', 'files'];
-    try {
-      final alreadyGranted = await Native.trustedPermissionsGranted(caps);
-      if (!alreadyGranted) {
-        final granted = await Native.requestTrustedPermissions(caps);
-        if (!granted && !_disposed) {
-          _notices.add(
-            'Grant Camera, Microphone, and Location permissions so trusted sessions connect without interruption.',
-          );
-          notifyListeners();
-        }
+  /// Request each Android runtime permission only on its first explicit
+  /// unattended-access setup. Later grants only verify current OS state; a
+  /// revoked permission must be restored from Android Settings, not re-prompted.
+  Future<bool> _ensureTrustedPermissionsForGrant(List<String> caps) async {
+    const runtimeCaps = {'camera', 'location', 'audio'};
+    final required = caps.where(runtimeCaps.contains).toSet();
+    if (required.isEmpty) return true;
+
+    final missing = <String>[];
+    for (final cap in required) {
+      if (!await Native.trustedPermissionsGranted([cap])) {
+        missing.add(cap);
       }
-    } catch (error) {
-      _log('Startup permission check failed: $error');
     }
+    if (missing.isEmpty) return true;
+
+    final attempted = Set<String>.from(
+      jsonDecode(await _store.read(key: 'trusted_permission_attempted') ?? '[]')
+          as List,
+    );
+    final firstAttempt = missing.where((cap) => !attempted.contains(cap)).toList();
+
+    if (firstAttempt.isNotEmpty) {
+      // Persist before opening Android's dialog so process recreation cannot
+      // cause the same capability to be prompted repeatedly.
+      attempted.addAll(firstAttempt);
+      await _store.write(
+        key: 'trusted_permission_attempted',
+        value: jsonEncode(attempted.toList()..sort()),
+      );
+      await Native.requestTrustedPermissions(firstAttempt);
+    }
+
+    final stillMissing = <String>[];
+    for (final cap in required) {
+      if (!await Native.trustedPermissionsGranted([cap])) {
+        stillMissing.add(cap);
+      }
+    }
+    if (stillMissing.isNotEmpty) {
+      _notices.add(
+        'Missing ${stillMissing.join(', ')} permission. Enable it in Android Settings; RDesk will not show the same system prompt again.',
+      );
+      if (!_disposed) notifyListeners();
+      return false;
+    }
+    return true;
   }
 
   // ---------- persistence ----------
@@ -680,11 +705,12 @@ class AppState extends ChangeNotifier {
     }
     try {
       final permissionsGranted =
-          await Native.requestTrustedPermissions(approved);
+          await _ensureTrustedPermissionsForGrant(approved);
       if (!permissionsGranted) {
-        _notices.add(
-            'Camera, microphone or location permission was not granted. Trust was not enabled.');
-        notifyListeners();
+        _log(
+          'Unattended access not enabled: required Android permission is missing',
+          deviceId: peer.id,
+        );
         return;
       }
       final signature = await identity.sign(trustGrantMessage(
@@ -1112,22 +1138,51 @@ class AppState extends ChangeNotifier {
               break;
             }
           }
-          if (granted &&
-              peer != null &&
-              isValidUnattendedCapabilities(caps)) {
-            remoteTrustedDevices[key] = TrustedDevice(
-              peer: peer,
-              name: 'Trusted by ${formatId(peerId)}',
-              caps: List<String>.from(caps as List),
-              createdAt: message['createdAt'] is int
-                  ? message['createdAt'] as int
-                  : 0,
-              lastConnectedAt: message['lastConnectedAt'] is int
-                  ? message['lastConnectedAt'] as int
-                  : 0,
-            );
+          final validGrant =
+              caps is List && isValidUnattendedCapabilities(caps);
+
+          if (message['direction'] == 'local') {
+            // Reconcile our cached "enabled" badge with the authoritative
+            // Worker record. A stale local cache must never imply active trust.
+            if (granted && peer != null && validGrant) {
+              if (!_pendingTrustRevocations.containsKey(key)) {
+                final previous = trustedDevices[key];
+                trustedDevices[key] = TrustedDevice(
+                  peer: peer,
+                  name: previous?.name ?? 'Device ${formatId(peerId)}',
+                  caps: List<String>.from(caps as List),
+                  createdAt: message['createdAt'] is int
+                      ? message['createdAt'] as int
+                      : previous?.createdAt ?? 0,
+                  lastConnectedAt: message['lastConnectedAt'] is int
+                      ? message['lastConnectedAt'] as int
+                      : previous?.lastConnectedAt ?? 0,
+                );
+                unawaited(_persist());
+              }
+            } else if (!_pendingTrustGrants.containsKey(key)) {
+              trustedDevices.remove(key);
+              _pendingTrustRevocations.remove(key);
+              unawaited(_persist());
+            }
           } else {
-            remoteTrustedDevices.remove(key);
+            // Backward-compatible default: older Workers only returned the
+            // remote owner's grant, without a direction field.
+            if (granted && peer != null && validGrant) {
+              remoteTrustedDevices[key] = TrustedDevice(
+                peer: peer,
+                name: 'Trusted by ${formatId(peerId)}',
+                caps: List<String>.from(caps as List),
+                createdAt: message['createdAt'] is int
+                    ? message['createdAt'] as int
+                    : 0,
+                lastConnectedAt: message['lastConnectedAt'] is int
+                    ? message['lastConnectedAt'] as int
+                    : 0,
+              );
+            } else {
+              remoteTrustedDevices.remove(key);
+            }
           }
           notifyListeners();
         }
