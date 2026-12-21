@@ -402,7 +402,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                         selectedIcon: Icon(Icons.devices_rounded),
                         label: 'Devices'),
                     NavigationDestination(
-                    NavigationDestination(
                         icon: Icon(Icons.folder_outlined),
                         selectedIcon: Icon(Icons.folder_rounded),
                         label: 'Files'),
@@ -410,7 +409,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                         icon: Icon(Icons.shield_outlined),
                         selectedIcon: Icon(Icons.shield_rounded),
                         label: 'Security'),
-                    NavigationDestination(
                   ],
                 ),
         );
