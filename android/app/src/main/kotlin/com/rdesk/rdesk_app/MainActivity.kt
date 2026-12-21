@@ -8,6 +8,7 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Looper
 import android.os.Bundle
+import android.os.Build
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -46,7 +47,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "stopProjectionService" -> {
                     stopLocationUpdates()
-                    stopService(Intent(this, RDeskProjectionService::class.java))
+                    RDeskProjectionService.stopScreenSharing(this)
                     result.success(null)
                 }
                 "requestTrustedPermissions" -> requestTrustedPermissions(call, result)
@@ -72,6 +73,25 @@ class MainActivity : FlutterActivity() {
                     ) { error ->
                         if (error == null) result.success(null)
                         else result.error("camera_service_failed", error, null)
+                    }
+                }
+                "prepareTrustedCamera" -> {
+                    if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                        result.error("camera_permission_missing", "Grant Camera permission during unattended-access setup", null)
+                    } else {
+                        RDeskProjectionService.setCameraPrepared(this, true) { error ->
+                            if (error == null) result.success(null)
+                            else result.error("camera_standby_failed", error, null)
+                        }
+                    }
+                }
+                "setCameraPrepared" -> {
+                    RDeskProjectionService.setCameraPrepared(
+                        this,
+                        call.argument<Boolean>("enabled") == true
+                    ) { error ->
+                        if (error == null) result.success(null)
+                        else result.error("camera_standby_failed", error, null)
                     }
                 }
                 "setControlEnabled" -> {
@@ -110,6 +130,14 @@ class MainActivity : FlutterActivity() {
                 requested.add(Manifest.permission.ACCESS_COARSE_LOCATION)
             }
         }
+        val needsForegroundNotification =
+            call.argument<Boolean>("camera") == true ||
+                call.argument<Boolean>("location") == true ||
+                call.argument<Boolean>("audio") == true
+        if (Build.VERSION.SDK_INT >= 33 && needsForegroundNotification &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requested.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
         if (requested.isEmpty()) {
             result.success(true)
             return
@@ -129,6 +157,10 @@ class MainActivity : FlutterActivity() {
         val locationOk = call.argument<Boolean>("location") != true ||
             checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val needsForegroundNotification =
+            call.argument<Boolean>("camera") == true ||
+                call.argument<Boolean>("location") == true ||
+                call.argument<Boolean>("audio") == true
         return cameraOk && audioOk && locationOk
     }
 

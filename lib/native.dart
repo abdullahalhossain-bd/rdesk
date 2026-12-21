@@ -48,6 +48,16 @@ class Native {
       await _ch.invokeMethod('setMicrophoneSharing', {'enabled': enabled});
   }
 
+  /// Starts a visible camera foreground-service standby while the owner is
+  /// completing unattended-access setup. This must be called from a visible UI.
+  static Future<void> prepareTrustedCamera() async {
+    if (_ok) await _ch.invokeMethod('prepareTrustedCamera');
+  }
+
+  static Future<void> setCameraPrepared(bool enabled) async {
+    if (_ok) await _ch.invokeMethod('setCameraPrepared', {'enabled': enabled});
+  }
+
   static Future<void> setCameraSharing(bool enabled) async {
     if (_ok) {
       await _ch.invokeMethod('setCameraSharing', {'enabled': enabled});
