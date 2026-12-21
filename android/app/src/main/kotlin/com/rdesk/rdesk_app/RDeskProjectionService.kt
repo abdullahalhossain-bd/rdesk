@@ -235,7 +235,7 @@ class RDeskProjectionService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        cameraPrepared = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        cameraPrepared = getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
             .getBoolean(PREF_CAMERA_PREPARED, false)
         running = this
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
