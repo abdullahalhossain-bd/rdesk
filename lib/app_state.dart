@@ -726,10 +726,15 @@ class AppState extends ChangeNotifier {
       return;
     }
     if (!isValidCapabilities(caps)) {
-      _notices.add('Select valid permissions (screen or camera is required)');
+      _notices.add('Select at least one supported permission');
       return;
     }
-    if (_outgoingTarget != null || host != null || viewer != null) {
+    if (_outgoingTarget != null ||
+        host != null ||
+        viewer != null ||
+        incoming != null ||
+        _accepted != null ||
+        _acceptingSessionId != null) {
       _notices.add('A connection request or session is already active');
       return;
     }
