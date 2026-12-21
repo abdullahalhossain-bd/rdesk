@@ -141,6 +141,9 @@ class AppState extends ChangeNotifier {
   TrustedDevice? remoteTrustedDeviceFor(String id, String pub) =>
       remoteTrustedDevices[_peerConsentKey(id, pub)];
 
+  bool isTrustGrantPending(String id, String pub) =>
+      _pendingTrustGrants.containsKey(_peerConsentKey(id, pub));
+
   void _requestRemoteTrustStatuses() {
     if (sig == null || status != 'online') return;
     for (final peer in paired) {
@@ -972,6 +975,11 @@ class AppState extends ChangeNotifier {
             .removeWhere((key, value) => value.peer.id == message['peer']);
         _pendingTrustGrants
             .removeWhere((key, value) => value.peer.id == message['peer']);
+        for (final key in _trustGrantTimers.keys.toList()) {
+          if (key.startsWith('${message['peer']}:')) {
+            _trustGrantTimers.remove(key)?.cancel();
+          }
+        }
         _pendingTrustRevocations
             .removeWhere((key, value) => value.id == message['peer']);
         unawaited(_persist());
