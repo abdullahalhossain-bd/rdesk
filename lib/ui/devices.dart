@@ -483,11 +483,16 @@ class _DevicesPageState extends State<DevicesPage> {
                                                                   .onSurfaceVariant)),
                                                 ] else
                                                   Text(
-                                                    state.hasCameraConsent(
-                                                            state.paired[i].id,
-                                                            state.paired[i].pub)
-                                                        ? 'Paired · remembered camera consent only'
-                                                        : 'Paired · session approval required',
+                                                    state.remoteTrustedDeviceFor(
+                                                                state.paired[i].id,
+                                                                state.paired[i].pub) !=
+                                                            null
+                                                        ? 'Owner granted: ${state.remoteTrustedDeviceFor(state.paired[i].id, state.paired[i].pub)!.caps.join(', ')}'
+                                                        : state.hasCameraConsent(
+                                                                state.paired[i].id,
+                                                                state.paired[i].pub)
+                                                            ? 'Paired · remembered camera consent only'
+                                                            : 'Paired · session approval required',
                                                     style: Theme.of(context)
                                                         .textTheme
                                                         .bodySmall
