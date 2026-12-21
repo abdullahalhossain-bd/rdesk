@@ -26,7 +26,8 @@ void main() {
     expect(isValidCapabilities(['audio']), isTrue);
     expect(isValidCapabilities(['audio', 'view', 'control']), isTrue);
     expect(isValidCapabilities(['control']), isFalse);
-    expect(isValidCapabilities(['files']), isFalse);
+    expect(isValidCapabilities(['files']), isTrue);
+    expect(isValidUnattendedCapabilities(['files']), isTrue);
     expect(isValidCapabilities(['view', 'view']), isFalse);
     expect(isValidCapabilities(['view', 'admin']), isFalse);
     expect(isValidCapabilities(['clipboard']), isFalse);
