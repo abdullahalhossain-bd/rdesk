@@ -349,7 +349,7 @@ class HostSession extends RtcSession {
       };
       _rateTimer =
           Timer.periodic(const Duration(seconds: 1), (_) => _msgCount = 0);
-      // Independent captures: camera failure does not interrupt screen control.
+      // Every requested video source must start; partial dual-source sessions are not reported as ready.
       if (caps.contains('view')) {
         final granted = await Helper.requestCapturePermission();
         if (ended) return;
@@ -445,7 +445,7 @@ class HostSession extends RtcSession {
             await Native.setCameraSharing(false);
           } catch (_) {}
           cameraReady.value = false;
-          if (!screenReady.value) rethrow;
+          rethrow;
         }
       }
       if (!screenReady.value &&
@@ -472,9 +472,12 @@ class HostSession extends RtcSession {
     } catch (e, st) {
       debugPrint('RDesk capture startup failed: $e\\n$st');
       if (!_ready.isCompleted) _ready.complete();
-      await end(caps.contains('view')
-          ? 'capture_denied'
-          : 'camera_permission_denied_or_unavailable');
+      final failureReason = !screenReady.value && caps.contains('view')
+          ? 'screen_capture_denied_or_unavailable'
+          : !cameraReady.value && caps.contains('camera')
+              ? 'camera_capture_denied_or_unavailable'
+              : 'session_start_failed';
+      await end(failureReason);
     }
   }
 
@@ -638,6 +641,10 @@ class ViewerSession extends RtcSession {
   final hasCameraTrack = ValueNotifier<bool>(false);
   final remoteLocation = ValueNotifier<LiveLocation?>(null);
 
+  bool get _hasAllExpectedVideoTracks =>
+      (!caps.contains('view') || hasScreenTrack.value) &&
+      (!caps.contains('camera') || hasCameraTrack.value);
+
   Future<void> start(Json? turn) async {
     try {
       await renderer.initialize();
@@ -648,10 +655,9 @@ class ViewerSession extends RtcSession {
           _connectTimeout?.cancel();
           if (caps.contains('view') || caps.contains('camera')) {
             _videoTimeout ??= Timer(const Duration(seconds: 25), () {
-              final gotAllExpected =
-                  (!caps.contains('view') || hasScreenTrack.value) &&
-                      (!caps.contains('camera') || hasCameraTrack.value);
-              if (!gotAllExpected && !ended) end('video_track_timeout');
+              if (!_hasAllExpectedVideoTracks && !ended) {
+                end('video_track_timeout');
+              }
             });
           }
         }
@@ -695,7 +701,7 @@ class ViewerSession extends RtcSession {
           };
         }
         hasVideoTrack.value = hasScreenTrack.value || hasCameraTrack.value;
-        _videoTimeout?.cancel();
+        if (_hasAllExpectedVideoTracks) _videoTimeout?.cancel();
       };
       ctl = await pc!
           .createDataChannel('ctl', RTCDataChannelInit()..ordered = true);
