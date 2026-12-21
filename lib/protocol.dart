@@ -61,7 +61,8 @@ bool isValidCapabilities(Object? value, {bool requireVideo = false}) {
   if (!caps.contains('view') &&
       !caps.contains('camera') &&
       !caps.contains('location') &&
-      !caps.contains('audio')) return false;
+      !caps.contains('audio') &&
+      !caps.contains('files')) return false;
   if (caps.contains('control') && !caps.contains('view')) return false;
   return true;
 }
