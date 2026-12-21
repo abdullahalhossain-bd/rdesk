@@ -288,7 +288,9 @@ abstract class RtcSession {
 // ===================== HOST (shares its screen) =====================
 class HostSession extends RtcSession {
   HostSession(super.sig, super.identity, super.sessionId, super.peerPub,
-      super.caps, super.onEnded);
+      super.caps, super.onEnded, {this.onDiagnostic});
+
+  final void Function(String message)? onDiagnostic;
 
   MediaStream? _screenCapture, _cameraCapture, _screenStream, _cameraStream;
   final captureReady = ValueNotifier<bool>(false);
@@ -428,13 +430,21 @@ class HostSession extends RtcSession {
             _cameraStream = null;
             await _cameraCapture?.dispose();
             _cameraCapture = null;
+            await Native.setCameraSharing(false);
             return;
           }
           for (final track in _cameraCapture!.getVideoTracks()) {
             await _cameraStream!.addTrack(track);
-            track.onEnded = () => cameraReady.value = false;
+            track.onEnded = () {
+              cameraReady.value = false;
+              unawaited(Native.setCameraSharing(false));
+              onDiagnostic?.call('Camera video track failed unexpectedly');
+            };
           }
           cameraReady.value = _cameraStream!.getVideoTracks().isNotEmpty;
+          if (!cameraReady.value) {
+            throw StateError('Camera did not provide a video track');
+          }
         } catch (e, st) {
           debugPrint('RDesk camera startup failed: $e\\n$st');
           for (final track in _cameraStream?.getTracks() ??
@@ -456,7 +466,12 @@ class HostSession extends RtcSession {
             await Native.setCameraSharing(false);
           } catch (_) {}
           cameraReady.value = false;
-          rethrow;
+          final trace = st.toString();
+          onDiagnostic?.call(
+            'Camera capture startup failed: $e\\n${trace.length > 3000 ? trace.substring(0, 3000) : trace}',
+          );
+          // Camera is optional when another approved capability (such as screen)
+          // is already available. Do not tear down a working screen session.
         }
       }
       if (!screenReady.value &&
@@ -608,6 +623,9 @@ class HostSession extends RtcSession {
       // control has already become unavailable.
     }
     try {
+      await Native.setCameraSharing(false);
+    } catch (_) {}
+    try {
       await Native.stopProjectionService();
     } catch (_) {
       // The Android service may already have stopped with the app/activity.
@@ -647,14 +665,21 @@ class ViewerSession extends RtcSession {
   MediaStream? _remoteStream;
   Timer? _connectTimeout;
   Timer? _videoTimeout;
+  int _receivedVideoTrackCount = 0;
   final hasVideoTrack = ValueNotifier<bool>(false);
   final hasScreenTrack = ValueNotifier<bool>(false);
   final hasCameraTrack = ValueNotifier<bool>(false);
   final remoteLocation = ValueNotifier<LiveLocation?>(null);
 
-  bool get _hasAllExpectedVideoTracks =>
-      (!caps.contains('view') || hasScreenTrack.value) &&
-      (!caps.contains('camera') || hasCameraTrack.value);
+  bool get _hasAllExpectedVideoTracks {
+    final expectsScreen = caps.contains('view');
+    final expectsCamera = caps.contains('camera');
+    if (!expectsScreen && !expectsCamera) return true;
+    // Camera and screen are independent optional video sources. A failed camera
+    // must not terminate a healthy screen session (and vice versa).
+    return (expectsScreen && hasScreenTrack.value) ||
+        (expectsCamera && hasCameraTrack.value);
+  }
 
   Future<void> start(Json? turn) async {
     try {
@@ -667,7 +692,11 @@ class ViewerSession extends RtcSession {
           if ((caps.contains('view') || caps.contains('camera')) &&
               !_hasAllExpectedVideoTracks) {
             _videoTimeout ??= Timer(const Duration(seconds: 25), () {
-              if (!_hasAllExpectedVideoTracks && !ended) {
+              final hasNonVideoCapability =
+                  caps.any((cap) => const ['files', 'audio', 'location'].contains(cap));
+              if (!_hasAllExpectedVideoTracks &&
+                  !hasNonVideoCapability &&
+                  !ended) {
                 end('video_track_timeout');
               }
             });
@@ -689,8 +718,15 @@ class ViewerSession extends RtcSession {
         // Android WebRTC may omit or rewrite the MediaStream id on a
         // camera-only session. In that case route the sole video track to the
         // camera renderer instead of leaving the camera stage waiting forever.
-        final isCamera = stream?.id == 'rdesk-camera' ||
-            (!caps.contains('view') && caps.contains('camera'));
+        final streamId = stream?.id ?? '';
+        final isCamera = streamId == 'rdesk-camera'
+            ? true
+            : streamId == 'rdesk-screen'
+                ? false
+                : (!caps.contains('view') && caps.contains('camera')) ||
+                    (caps.contains('view') && caps.contains('camera') &&
+                        _receivedVideoTrackCount > 0);
+        _receivedVideoTrackCount++;
         final target = isCamera ? cameraRenderer : renderer;
         if (stream != null) {
           target.srcObject = stream;

@@ -273,6 +273,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(widget.state.restoreTrustedCameraStandby());
+    });
     widget.state.notices.listen((n) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(n)));

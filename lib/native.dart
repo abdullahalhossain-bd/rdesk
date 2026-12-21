@@ -12,12 +12,14 @@ class Native {
       .where((event) => event is Map)
       .map((event) => Map<String, dynamic>.from(event as Map));
 
-  static Future<bool> requestTrustedPermissions(List<String> caps) async {
+  static Future<bool> requestTrustedPermissions(
+      List<String> caps, {bool forUnattendedSetup = false}) async {
     if (!_ok) return true;
     return await _ch.invokeMethod<bool>('requestTrustedPermissions', {
           'camera': caps.contains('camera'),
           'location': caps.contains('location'),
-          'audio': caps.contains('audio')
+          'audio': caps.contains('audio'),
+          'unattendedSetup': forUnattendedSetup,
         }) ??
         false;
   }
@@ -46,6 +48,16 @@ class Native {
   static Future<void> setMicrophoneSharing(bool enabled) async {
     if (_ok)
       await _ch.invokeMethod('setMicrophoneSharing', {'enabled': enabled});
+  }
+
+  /// Starts a visible camera foreground-service standby while the owner is
+  /// completing unattended-access setup. This must be called from a visible UI.
+  static Future<void> prepareTrustedCamera() async {
+    if (_ok) await _ch.invokeMethod('prepareTrustedCamera');
+  }
+
+  static Future<void> setCameraPrepared(bool enabled) async {
+    if (_ok) await _ch.invokeMethod('setCameraPrepared', {'enabled': enabled});
   }
 
   static Future<void> setCameraSharing(bool enabled) async {
