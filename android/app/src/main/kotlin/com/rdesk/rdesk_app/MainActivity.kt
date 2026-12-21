@@ -157,10 +157,6 @@ class MainActivity : FlutterActivity() {
         val locationOk = call.argument<Boolean>("location") != true ||
             checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val needsForegroundNotification =
-            call.argument<Boolean>("camera") == true ||
-                call.argument<Boolean>("location") == true ||
-                call.argument<Boolean>("audio") == true
         return cameraOk && audioOk && locationOk
     }
 
