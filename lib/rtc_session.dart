@@ -653,7 +653,8 @@ class ViewerSession extends RtcSession {
       connected.addListener(() {
         if (connected.value) {
           _connectTimeout?.cancel();
-          if (caps.contains('view') || caps.contains('camera')) {
+          if ((caps.contains('view') || caps.contains('camera')) &&
+              !_hasAllExpectedVideoTracks) {
             _videoTimeout ??= Timer(const Duration(seconds: 25), () {
               if (!_hasAllExpectedVideoTracks && !ended) {
                 end('video_track_timeout');
