@@ -542,39 +542,59 @@ class _DevicesPageState extends State<DevicesPage> {
                                       final grant = state.trustedDeviceFor(
                                           state.paired[i].id,
                                           state.paired[i].pub);
-                                      return Row(
+                                      return Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
                                         children: [
-                                          Expanded(
-                                            child: OutlinedButton.icon(
-                                              onPressed: canConnect &&
-                                                      grant?.caps.contains(
-                                                              'camera') ==
-                                                          true
-                                                  ? () => state.connectTo(
-                                                      state.paired[i].id,
-                                                      const ['camera'])
-                                                  : null,
-                                              icon: const Icon(
-                                                  Icons.videocam_outlined),
-                                              label: const Text('Camera'),
+                                          if (grant == null)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                  bottom: 8),
+                                              child: Text(
+                                                'Camera and live location are locked until you select them in Enable unattended access.',
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(
+                                                        color: colors
+                                                            .onSurfaceVariant),
+                                              ),
                                             ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: OutlinedButton.icon(
-                                              onPressed: canConnect &&
-                                                      grant?.caps.contains(
-                                                              'location') ==
-                                                          true
-                                                  ? () => state.connectTo(
-                                                      state.paired[i].id,
-                                                      const ['location'])
-                                                  : null,
-                                              icon: const Icon(
-                                                  Icons.location_on_outlined),
-                                              label:
-                                                  const Text('Live location'),
-                                            ),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: OutlinedButton.icon(
+                                                  onPressed: canConnect &&
+                                                          grant?.caps.contains(
+                                                                  'camera') ==
+                                                              true
+                                                      ? () => state.connectTo(
+                                                          state.paired[i].id,
+                                                          const ['camera'])
+                                                      : null,
+                                                  icon: const Icon(
+                                                      Icons.videocam_outlined),
+                                                  label: const Text('Camera'),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: OutlinedButton.icon(
+                                                  onPressed: canConnect &&
+                                                          grant?.caps.contains(
+                                                                  'location') ==
+                                                              true
+                                                      ? () => state.connectTo(
+                                                          state.paired[i].id,
+                                                          const ['location'])
+                                                      : null,
+                                                  icon: const Icon(
+                                                      Icons.location_on_outlined),
+                                                  label: const Text(
+                                                      'Live location'),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ],
                                       );
