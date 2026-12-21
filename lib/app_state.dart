@@ -984,6 +984,23 @@ class AppState extends ChangeNotifier {
             .removeWhere((key, value) => value.id == message['peer']);
         unawaited(_persist());
 
+      case 'trust.grant.failed':
+        final peerId = message['peerId'];
+        final peerPub = message['peerPub'];
+        if (peerId is String && peerPub is String) {
+          final key = _peerConsentKey(peerId, peerPub);
+          final pending = _pendingTrustGrants.remove(key);
+          _trustGrantTimers.remove(key)?.cancel();
+          if (pending != null) {
+            final code = message['code'] as String?;
+            _log('Unattended access grant rejected: ${_errorText(code)}',
+                deviceId: peerId);
+            _notices.add(
+              'Could not enable unattended access: ${_errorText(code)}',
+            );
+          }
+        }
+
       case 'trust.granted':
         final peerId = message['peerId'];
         final peerPub = message['peerPub'];
@@ -1268,20 +1285,9 @@ class AppState extends ChangeNotifier {
       case 'error':
         _outgoingTarget = null;
         _outgoingCaps = const [];
-        final code = message['code'] as String?;
-        if (_pendingTrustGrants.isNotEmpty) {
-          final pending = _pendingTrustGrants.values.toList();
-          for (final key in _pendingTrustGrants.keys.toList()) {
-            _trustGrantTimers.remove(key)?.cancel();
-            _pendingTrustGrants.remove(key);
-          }
-          _notices.add('Unattended access was rejected by the signaling server: ${_errorText(code)}');
-          for (final grant in pending) {
-            _log('Unattended access grant rejected by signaling server', deviceId: grant.peer.id);
-          }
-        } else {
-          _notices.add(_errorText(code));
-        }
+        // A generic signaling error does not prove that trust.grant failed.
+        // Keep the pending grant until its explicit response or timeout.
+        _notices.add(_errorText(message['code'] as String?));
     }
 
     if (!_disposed) {
