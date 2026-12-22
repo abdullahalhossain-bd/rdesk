@@ -129,6 +129,7 @@ class AppState extends ChangeNotifier {
   final cameraConsents = <String>{};
   final trustedDevices = <String, TrustedDevice>{};
   final _pendingTrustGrants = <String, TrustedDevice>{};
+  final _trustGrantSetupInProgress = <String>{};
   final _pendingTrustRevocations = <String, Peer>{};
   Peer? activeUnattendedPeer;
 
@@ -289,6 +290,9 @@ class AppState extends ChangeNotifier {
     } catch (error) {
       _log('Stored audit log could not be loaded: $error');
     }
+
+    // Restore trusted camera standby while the app is visible; never prompt here.
+    unawaited(restoreTrustedCameraStandby());
 
     // Android's accessibility bridge is optional during startup. A slow or
     // unavailable platform channel must not hold the first frame hostage.
@@ -669,22 +673,20 @@ class AppState extends ChangeNotifier {
       _notices.add('Connect to the signaling server before changing access');
       return;
     }
-    final approved = [...caps.toSet()];
-    if (!isValidUnattendedCapabilities(approved)) {
-      _notices.add(
-        'Screen sharing and remote control require fresh Android approval for every session. Choose camera, location, voice or files for unattended access.',
-      );
+    if (_pendingTrustGrants.containsKey(key) || _trustGrantSetupInProgress.contains(key)) {
+      _notices.add('Unattended access setup is already in progress');
       return;
     }
+    final approved = [...caps.toSet()];
+    if (!isValidUnattendedCapabilities(approved)) {
+      _notices.add('Screen sharing and remote control require fresh Android approval for every session. Choose camera, location, voice or files for unattended access.');
+      return;
+    }
+    _trustGrantSetupInProgress.add(key);
     try {
-      final permissionsGranted =
-          await Native.requestTrustedPermissions(approved);
-      if (!permissionsGranted) {
-        _notices.add(
-            'Camera, microphone or location permission was not granted. Trust was not enabled.');
-        notifyListeners();
-        return;
-      }
+      final permissionsGranted = await _ensureTrustedPermissionsForGrant(approved);
+      if (!permissionsGranted) return;
+      if (approved.contains('camera')) await Native.prepareTrustedCamera();
       final signature = await identity.sign(trustGrantMessage(
         identity.deviceId,
         identity.pub,
@@ -710,8 +712,13 @@ class AppState extends ChangeNotifier {
       _notices.add('Unattended access approval sent to the signaling server');
     } catch (error) {
       _pendingTrustGrants.remove(key);
+      if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
+        unawaited(Native.setCameraPrepared(false));
+      }
       _log('Unattended access grant failed: $error', deviceId: peer.id);
       _notices.add('Could not enable unattended access: $error');
+    } finally {
+      _trustGrantSetupInProgress.remove(key);
     }
     notifyListeners();
   }
@@ -719,6 +726,9 @@ class AppState extends ChangeNotifier {
   Future<void> revokeUnattended(Peer peer) async {
     final key = _peerConsentKey(peer.id, peer.pub);
     trustedDevices.remove(key);
+    if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
+      unawaited(Native.setCameraPrepared(false));
+    }
     _pendingTrustGrants.remove(key);
     _pendingTrustRevocations[key] = peer;
     await _persist();
@@ -960,6 +970,7 @@ class AppState extends ChangeNotifier {
               lastConnectedAt: 0,
             );
             unawaited(_persist());
+            if (caps.contains('camera')) unawaited(restoreTrustedCameraStandby());
             _notices.add('Unattended access enabled for ${formatId(peerId)}');
           }
         }
@@ -970,6 +981,9 @@ class AppState extends ChangeNotifier {
         if (peerId is String && peerPub is String) {
           final key = _peerConsentKey(peerId, peerPub);
           trustedDevices.remove(key);
+          if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
+            unawaited(Native.setCameraPrepared(false));
+          }
           _pendingTrustRevocations.remove(key);
           _pendingTrustGrants.remove(key);
           unawaited(_persist());
