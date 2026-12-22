@@ -670,8 +670,10 @@ class AppState extends ChangeNotifier {
       return;
     }
     final approved = [...caps.toSet()];
-    if (!isValidCapabilities(approved)) {
-      _notices.add('Choose at least one supported permission');
+    if (!isValidUnattendedCapabilities(approved)) {
+      _notices.add(
+        'Screen sharing and remote control require fresh Android approval for every session. Choose camera, location, voice or files for unattended access.',
+      );
       return;
     }
     try {
