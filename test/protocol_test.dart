@@ -26,9 +26,19 @@ void main() {
     expect(isValidCapabilities(['audio']), isTrue);
     expect(isValidCapabilities(['audio', 'view', 'control']), isTrue);
     expect(isValidCapabilities(['control']), isFalse);
-    expect(isValidCapabilities(['files']), isFalse);
+    expect(isValidCapabilities(['files']), isTrue);
     expect(isValidCapabilities(['view', 'view']), isFalse);
     expect(isValidCapabilities(['view', 'admin']), isFalse);
+  });
+
+  test('unattended access excludes screen capture and control', () {
+    expect(isValidUnattendedCapabilities(['camera']), isTrue);
+    expect(isValidUnattendedCapabilities(['location', 'audio']), isTrue);
+    expect(isValidUnattendedCapabilities(['files']), isTrue);
+    expect(isValidUnattendedCapabilities(['view']), isFalse);
+    expect(isValidUnattendedCapabilities(['view', 'control']), isFalse);
+    expect(isValidUnattendedCapabilities(['control']), isFalse);
+    expect(isValidUnattendedCapabilities(['clipboard']), isFalse);
   });
 
   test('one-time sessions allow unpaired peers but preserve paired key pins', () {
