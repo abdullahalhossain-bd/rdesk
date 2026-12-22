@@ -158,6 +158,7 @@ class MainActivity : FlutterActivity() {
                     call.argument<Boolean>("location") == true ||
                     call.argument<Boolean>("audio") == true)
         if (Build.VERSION.SDK_INT >= 33 && needsForegroundNotification &&
+            call.argument<Boolean>("requestNotificationPermission") == true &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requested.add(Manifest.permission.POST_NOTIFICATIONS)
         }
