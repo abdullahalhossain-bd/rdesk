@@ -928,6 +928,9 @@ class AppState extends ChangeNotifier {
     if (!trustedDevices.values.any((device) => device.caps.contains('location'))) {
       unawaited(Native.setLocationPrepared(false));
     }
+    if (!trustedDevices.values.any((device) => device.caps.contains('audio'))) {
+      unawaited(Native.setMicrophonePrepared(false));
+    }
     _pendingTrustGrants.remove(key);
     _cancelTrustGrantTimer(key);
     _trustGrantStatusChecks.remove(key);
@@ -1259,6 +1262,9 @@ class AppState extends ChangeNotifier {
             if (!trustedDevices.values.any((device) => device.caps.contains('location'))) {
               unawaited(Native.setLocationPrepared(false));
             }
+            if (!trustedDevices.values.any((device) => device.caps.contains('audio'))) {
+              unawaited(Native.setMicrophonePrepared(false));
+            }
             _log('Unattended access grant rejected: $detail', deviceId: peerId);
             _notices.add('Could not enable unattended access: $detail');
           }
@@ -1304,6 +1310,9 @@ class AppState extends ChangeNotifier {
             if (!trustedDevices.values.any((device) => device.caps.contains('location'))) {
               unawaited(Native.setLocationPrepared(false));
             }
+            if (!trustedDevices.values.any((device) => device.caps.contains('audio'))) {
+              unawaited(Native.setMicrophonePrepared(false));
+            }
           }
         }
 
@@ -1318,6 +1327,9 @@ class AppState extends ChangeNotifier {
           }
           if (!trustedDevices.values.any((device) => device.caps.contains('location'))) {
             unawaited(Native.setLocationPrepared(false));
+          }
+          if (!trustedDevices.values.any((device) => device.caps.contains('audio'))) {
+            unawaited(Native.setMicrophonePrepared(false));
           }
           _pendingTrustRevocations.remove(key);
           _pendingTrustGrants.remove(key);
