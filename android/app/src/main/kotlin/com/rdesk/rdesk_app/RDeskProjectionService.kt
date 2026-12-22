@@ -13,18 +13,29 @@ class RDeskProjectionService : Service() {
     companion object {
         private const val CHANNEL_ID = "rdesk_screen_capture"
         private const val NOTIFICATION_ID = 4201
+        private const val PREFS_NAME = "rdesk_foreground_service"
+        private const val PREF_CAMERA_PREPARED = "trusted_camera_prepared"
         private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         @Volatile private var pendingStart: ((String?) -> Unit)? = null
         @Volatile private var screenSharing = false
         @Volatile private var locationSharing = false
         @Volatile private var microphoneSharing = false
+        @Volatile private var cameraSharing = false
+        @Volatile private var cameraPrepared = false
+        @Volatile private var appContext: android.content.Context? = null
         @Volatile private var running: RDeskProjectionService? = null
         private val startTimeout = Runnable {
             val callback = pendingStart
             pendingStart = null
             screenSharing = false
-            if (!locationSharing && !microphoneSharing) running?.stopSelf()
-            callback?.invoke("Android did not start the screen-sharing foreground service in time")
+            locationSharing = false
+            microphoneSharing = false
+            cameraSharing = false
+            cameraPrepared = false
+            appContext?.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                ?.edit()?.putBoolean(PREF_CAMERA_PREPARED, false)?.apply()
+            running?.stopSelf()
+            callback?.invoke("Android did not start the RDesk foreground service in time")
         }
 
         fun start(context: android.content.Context, callback: (String?) -> Unit) {
@@ -44,40 +55,179 @@ class RDeskProjectionService : Service() {
             }
         }
 
-        fun setLocationSharing(context: android.content.Context, enabled: Boolean) {
+        fun setLocationSharing(
+            context: android.content.Context,
+            enabled: Boolean,
+            callback: (String?) -> Unit = {}
+        ) {
             locationSharing = enabled
             if (enabled && running == null) {
+                pendingStart = { error ->
+                    if (error != null) locationSharing = false
+                    callback(error)
+                }
+                mainHandler.removeCallbacks(startTimeout)
+                mainHandler.postDelayed(startTimeout, 7000)
                 val intent = Intent(context, RDeskProjectionService::class.java)
                 try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
-                    else context.startService(intent)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(intent)
+                    } else {
+                        context.startService(intent)
+                    }
                 } catch (error: Exception) {
                     locationSharing = false
-                    throw error
+                    mainHandler.removeCallbacks(startTimeout)
+                    pendingStart = null
+                    callback(error.message ?: error.javaClass.simpleName)
                 }
             } else {
                 mainHandler.post {
-                    running?.refreshNotification()
-                    if (!screenSharing && !locationSharing && !microphoneSharing) running?.stopSelf()
+                    val service = running
+                    val ok = if (service == null) !enabled else service.refreshNotification()
+                    if (!ok) locationSharing = false
+                    if (!screenSharing && !locationSharing &&
+                        !microphoneSharing && !cameraSharing && !cameraPrepared) {
+                        service?.stopSelf()
+                    }
+                    callback(if (ok) null else "Android could not update the location foreground service")
                 }
             }
         }
 
-        fun setMicrophoneSharing(context: android.content.Context, enabled: Boolean) {
-            microphoneSharing = enabled
+        fun setCameraPrepared(
+            context: android.content.Context,
+            enabled: Boolean,
+            callback: (String?) -> Unit
+        ) {
+            appContext = context.applicationContext
+            cameraPrepared = enabled
+            context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean(PREF_CAMERA_PREPARED, enabled).apply()
             if (enabled && running == null) {
-                val intent = Intent(context, RDeskProjectionService::class.java)
+                pendingStart = { error ->
+                    if (error != null) {
+                        cameraPrepared = false
+                        context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                            .edit().putBoolean(PREF_CAMERA_PREPARED, false).apply()
+                    }
+                    callback(error)
+                }
+                mainHandler.removeCallbacks(startTimeout)
+                mainHandler.postDelayed(startTimeout, 7000)
                 try {
+                    val intent = Intent(context, RDeskProjectionService::class.java)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
                     else context.startService(intent)
                 } catch (error: Exception) {
-                    microphoneSharing = false
-                    throw error
+                    cameraPrepared = false
+                    context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                        .edit().putBoolean(PREF_CAMERA_PREPARED, false).apply()
+                    mainHandler.removeCallbacks(startTimeout)
+                    pendingStart = null
+                    callback(error.message ?: error.javaClass.simpleName)
                 }
             } else {
                 mainHandler.post {
-                    running?.refreshNotification()
-                    if (!screenSharing && !locationSharing && !microphoneSharing) running?.stopSelf()
+                    val service = running
+                    val ok = if (service == null) !enabled else service.refreshNotification()
+                    if (!ok) {
+                        cameraPrepared = false
+                        context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                            .edit().putBoolean(PREF_CAMERA_PREPARED, false).apply()
+                    }
+                    if (!screenSharing && !locationSharing && !microphoneSharing &&
+                        !cameraSharing && !cameraPrepared) service?.stopSelf()
+                    callback(if (ok) null else "Android could not update the trusted camera standby notification")
+                }
+            }
+        }
+
+        fun stopScreenSharing(context: android.content.Context) {
+            screenSharing = false
+            mainHandler.post {
+                val service = running
+                val ok = service?.refreshNotification() ?: true
+                if (!ok) android.util.Log.e("RDesk", "Could not refresh foreground notification after screen capture")
+                if (!locationSharing && !microphoneSharing && !cameraSharing && !cameraPrepared) {
+                    service?.stopSelf()
+                }
+            }
+        }
+
+        fun setCameraSharing(
+            context: android.content.Context,
+            enabled: Boolean,
+            callback: (String?) -> Unit
+        ) {
+            cameraSharing = enabled
+            if (enabled && running == null) {
+                pendingStart = callback
+                mainHandler.removeCallbacks(startTimeout)
+                mainHandler.postDelayed(startTimeout, 7000)
+                val intent = Intent(context, RDeskProjectionService::class.java)
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(intent)
+                    } else {
+                        context.startService(intent)
+                    }
+                } catch (error: Exception) {
+                    cameraSharing = false
+                    mainHandler.removeCallbacks(startTimeout)
+                    pendingStart = null
+                    callback(error.message ?: error.javaClass.simpleName)
+                }
+            } else {
+                mainHandler.post {
+                    val service = running
+                    val ok = if (service == null) !enabled else service.refreshNotification()
+                    if (!ok) cameraSharing = false
+                    if (!screenSharing && !locationSharing &&
+                        !microphoneSharing && !cameraSharing && !cameraPrepared) {
+                        service?.stopSelf()
+                    }
+                    callback(if (ok) null else "Android could not update the camera foreground service")
+                }
+            }
+        }
+
+        fun setMicrophoneSharing(
+            context: android.content.Context,
+            enabled: Boolean,
+            callback: (String?) -> Unit = {}
+        ) {
+            microphoneSharing = enabled
+            if (enabled && running == null) {
+                pendingStart = { error ->
+                    if (error != null) microphoneSharing = false
+                    callback(error)
+                }
+                mainHandler.removeCallbacks(startTimeout)
+                mainHandler.postDelayed(startTimeout, 7000)
+                val intent = Intent(context, RDeskProjectionService::class.java)
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(intent)
+                    } else {
+                        context.startService(intent)
+                    }
+                } catch (error: Exception) {
+                    microphoneSharing = false
+                    mainHandler.removeCallbacks(startTimeout)
+                    pendingStart = null
+                    callback(error.message ?: error.javaClass.simpleName)
+                }
+            } else {
+                mainHandler.post {
+                    val service = running
+                    val ok = if (service == null) !enabled else service.refreshNotification()
+                    if (!ok) microphoneSharing = false
+                    if (!screenSharing && !locationSharing &&
+                        !microphoneSharing && !cameraSharing && !cameraPrepared) {
+                        service?.stopSelf()
+                    }
+                    callback(if (ok) null else "Android could not update the microphone foreground service")
                 }
             }
         }
@@ -85,12 +235,14 @@ class RDeskProjectionService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        cameraPrepared = getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+            .getBoolean(PREF_CAMERA_PREPARED, false)
         running = this
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID, "RDesk active sharing", NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Shown while RDesk shares screen, location or microphone audio"
+                description = "Shown while RDesk shares screen, camera, location or microphone audio"
                 setShowBadge(false)
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -98,29 +250,48 @@ class RDeskProjectionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (pendingStart == null && !screenSharing && !locationSharing && !microphoneSharing) {
+        appContext = applicationContext
+        cameraPrepared = cameraPrepared || getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE).getBoolean(PREF_CAMERA_PREPARED, false)
+        if (pendingStart == null && !screenSharing && !locationSharing && !microphoneSharing && !cameraSharing && !cameraPrepared) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        refreshNotification()
+        val notificationStarted = refreshNotification()
         mainHandler.removeCallbacks(startTimeout)
         val callback = pendingStart
         pendingStart = null
+        if (!notificationStarted) {
+            screenSharing = false
+            locationSharing = false
+            microphoneSharing = false
+            cameraSharing = false
+            cameraPrepared = false
+            getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean(PREF_CAMERA_PREPARED, false).apply()
+            callback?.invoke("Android could not start the RDesk foreground notification")
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         callback?.invoke(null)
-        return START_NOT_STICKY
+        return if (cameraPrepared) START_STICKY else START_NOT_STICKY
     }
 
-    private fun refreshNotification() {
+    private fun refreshNotification(): Boolean {
         val active = buildList {
             if (screenSharing) add("screen")
+            if (cameraSharing) add("camera")
             if (locationSharing) add("live location")
             if (microphoneSharing) add("microphone")
         }
-        val detail = when {
+        val activeDetail = when {
             active.isEmpty() -> "RDesk session is active"
             active.size == 1 -> "RDesk is sharing your " + active.first()
             else -> "RDesk is sharing your " + active.dropLast(1).joinToString() + " and " + active.last()
         }
+        val detail = if (cameraPrepared && !cameraSharing) {
+            if (active.isEmpty()) "Camera standby is ready for trusted sessions"
+            else "$activeDetail · Camera standby ready"
+        } else activeDetail
         val notification: Notification =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Notification.Builder(this, CHANNEL_ID)
@@ -150,13 +321,18 @@ class RDeskProjectionService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && microphoneSharing) {
                 type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && (cameraSharing || cameraPrepared)) {
+                type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && type != 0) {
                 startForeground(NOTIFICATION_ID, notification, type)
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
+            return true
         } catch (error: Exception) {
             android.util.Log.e("RDesk", "Could not update sharing notification", error)
+            return false
         }
     }
 
@@ -164,6 +340,8 @@ class RDeskProjectionService : Service() {
         screenSharing = false
         locationSharing = false
         microphoneSharing = false
+        cameraSharing = false
+        cameraPrepared = false
         running = null
         super.onDestroy()
     }
