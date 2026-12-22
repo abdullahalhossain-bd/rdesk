@@ -429,11 +429,22 @@ class AppState extends ChangeNotifier {
       );
     }
     if (firstAttempt.isNotEmpty) {
-      await Native.requestTrustedPermissions(
-        firstAttempt,
-        forUnattendedSetup: true,
-        requestNotificationPermission: requestNotificationPermission,
-      );
+      try {
+        await Native.requestTrustedPermissions(
+          firstAttempt,
+          forUnattendedSetup: true,
+          requestNotificationPermission: requestNotificationPermission,
+        );
+      } catch (error) {
+        // A channel/system failure is not a user denial. Allow a later retry.
+        attempted.removeAll(firstAttempt);
+        if (requestNotificationPermission) attempted.remove('notifications');
+        await _store.write(
+          key: 'trusted_permission_attempted',
+          value: jsonEncode(attempted.toList()..sort()),
+        );
+        rethrow;
+      }
     }
 
     final stillMissing = <String>[];
