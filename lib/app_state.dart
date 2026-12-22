@@ -397,7 +397,10 @@ class AppState extends ChangeNotifier {
       );
     }
     if (firstAttempt.isNotEmpty) {
-      await Native.requestTrustedPermissions(firstAttempt);
+      await Native.requestTrustedPermissions(
+        firstAttempt,
+        forUnattendedSetup: true,
+      );
     }
 
     final stillMissing = <String>[];
