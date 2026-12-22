@@ -621,6 +621,13 @@ class AppState extends ChangeNotifier {
       _delay = 2;
 
       _log('Connected to signaling server (device ${client.deviceId})');
+      for (final peer in paired) {
+        try {
+          client.requestTrustStatus(peer.id, peer.pub);
+        } catch (error) {
+          _log('Could not refresh trusted access for ${peer.id}: $error', deviceId: peer.id);
+        }
+      }
       unawaited(_flushPendingTrustRevocations());
     } catch (e) {
       if (!_disposed && generation == _connectionGeneration) {
@@ -1076,6 +1083,41 @@ class AppState extends ChangeNotifier {
         _pendingTrustRevocations
             .removeWhere((key, value) => value.id == message['peer']);
         unawaited(_persist());
+
+      case 'trust.status.result':
+        if (message['direction'] == 'local') {
+          final peerId = message['peerId'];
+          final peerPub = message['peerPub'];
+          if (peerId is String &&
+              peerPub is String &&
+              isValidDeviceIdentity(peerId, peerPub) &&
+              paired.any((peer) => peer.id == peerId && peer.pub == peerPub)) {
+            final key = _peerConsentKey(peerId, peerPub);
+            if (message['granted'] == true) {
+              final caps = message['caps'];
+              if (!isValidUnattendedCapabilities(caps)) {
+                _log('Ignored invalid trusted-access status from signaling server', deviceId: peerId);
+                break;
+              }
+              final previous = trustedDevices[key];
+              trustedDevices[key] = TrustedDevice(
+                peer: Peer(peerId, peerPub),
+                name: previous?.name ?? 'Device ${formatId(peerId)}',
+                caps: List<String>.from(caps as List),
+                createdAt: message['createdAt'] is int
+                    ? message['createdAt'] as int
+                    : previous?.createdAt ?? DateTime.now().millisecondsSinceEpoch,
+                lastConnectedAt: message['lastConnectedAt'] is int
+                    ? message['lastConnectedAt'] as int
+                    : previous?.lastConnectedAt ?? 0,
+              );
+            } else {
+              trustedDevices.remove(key);
+            }
+            unawaited(_persist());
+            unawaited(restoreTrustedStandby());
+          }
+        }
 
       case 'trust.grant.failed':
         final peerId = message['peerId'];
