@@ -17,14 +17,18 @@ subprojects {
 }
 subprojects {
     project.evaluationDependsOn(":app")
+
+    // Apply the Android SDK level to every Android subproject, including
+    // Flutter plugins such as flutter_webrtc. Use the typed AGP DSL so this
+    // also works with the current Android Gradle Plugin.
     plugins.withId("com.android.application") {
-        extensions.configure<com.android.build.gradle.BaseExtension> {
-            compileSdkVersion(36)
+        extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
+            compileSdk = 36
         }
     }
     plugins.withId("com.android.library") {
-        extensions.configure<com.android.build.gradle.BaseExtension> {
-            compileSdkVersion(36)
+        extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+            compileSdk = 36
         }
     }
 }
