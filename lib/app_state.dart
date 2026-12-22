@@ -130,6 +130,7 @@ class AppState extends ChangeNotifier {
   final trustedDevices = <String, TrustedDevice>{};
   final _pendingTrustGrants = <String, TrustedDevice>{};
   final _trustGrantTimers = <String, Timer>{};
+  final _trustGrantStatusChecks = <String>{};
   final _trustGrantSetupInProgress = <String>{};
   final _pendingTrustRevocations = <String, Peer>{};
   Peer? activeUnattendedPeer;
@@ -752,6 +753,7 @@ class AppState extends ChangeNotifier {
       timer.cancel();
     }
     _trustGrantTimers.clear();
+    _trustGrantStatusChecks.clear();
 
     _connectionGeneration++;
 
@@ -863,6 +865,7 @@ class AppState extends ChangeNotifier {
       _trustGrantTimers[key] = Timer(const Duration(seconds: 15), () {
         _trustGrantTimers.remove(key);
         if (_disposed || _pendingTrustGrants.remove(key) == null) return;
+        _trustGrantStatusChecks.add(key);
         _log('Trusted-access grant acknowledgement timed out', deviceId: peer.id);
         _notices.add('No confirmation received yet. Checking the saved access status...');
         try {
@@ -909,6 +912,7 @@ class AppState extends ChangeNotifier {
     }
     _pendingTrustGrants.remove(key);
     _cancelTrustGrantTimer(key);
+    _trustGrantStatusChecks.remove(key);
     _pendingTrustRevocations[key] = peer;
     await _persist();
     await _sendTrustRevoke(peer);
@@ -1149,6 +1153,7 @@ class AppState extends ChangeNotifier {
               isValidDeviceIdentity(peerId, peerPub) &&
               paired.any((peer) => peer.id == peerId && peer.pub == peerPub)) {
             final key = _peerConsentKey(peerId, peerPub);
+            final timedOutCheck = _trustGrantStatusChecks.remove(key);
             if (message['granted'] == true) {
               final caps = message['caps'];
               if (!isValidUnattendedCapabilities(caps)) {
@@ -1157,6 +1162,9 @@ class AppState extends ChangeNotifier {
                   deviceId: peerId,
                 );
                 unawaited(revokeUnattended(Peer(peerId, peerPub)));
+                if (timedOutCheck) {
+                  _notices.add('The server has an older unsupported access grant; RDesk is revoking it.');
+                }
                 break;
               }
               final previous = trustedDevices[key];
@@ -1171,8 +1179,14 @@ class AppState extends ChangeNotifier {
                     ? message['lastConnectedAt'] as int
                     : previous?.lastConnectedAt ?? 0,
               );
+              if (timedOutCheck) {
+                _notices.add('Unattended access was confirmed by the signaling server.');
+              }
             } else {
               trustedDevices.remove(key);
+              if (timedOutCheck) {
+                _notices.add('The signaling server did not save this access grant. You can try again.');
+              }
             }
             unawaited(_persist());
             unawaited(restoreTrustedStandby());
@@ -1263,6 +1277,8 @@ class AppState extends ChangeNotifier {
           _pendingTrustRevocations.remove(key);
           _pendingTrustGrants.remove(key);
           _cancelTrustGrantTimer(key);
+          _trustGrantStatusChecks.remove(key);
+          _trustGrantStatusChecks.remove(key);
           unawaited(_persist());
         }
 
