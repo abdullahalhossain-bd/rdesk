@@ -129,6 +129,7 @@ class AppState extends ChangeNotifier {
   final cameraConsents = <String>{};
   final trustedDevices = <String, TrustedDevice>{};
   final _pendingTrustGrants = <String, TrustedDevice>{};
+  final _trustGrantTimers = <String, Timer>{};
   final _trustGrantSetupInProgress = <String>{};
   final _pendingTrustRevocations = <String, Peer>{};
   Peer? activeUnattendedPeer;
@@ -570,6 +571,10 @@ class AppState extends ChangeNotifier {
 
     _retry?.cancel();
     _retry = null;
+    for (final timer in _trustGrantTimers.values) {
+      timer.cancel();
+    }
+    _trustGrantTimers.clear();
 
     _connecting = true;
 
@@ -828,6 +833,19 @@ class AppState extends ChangeNotifier {
         createdAt: DateTime.now().millisecondsSinceEpoch,
         lastConnectedAt: 0,
       );
+      _cancelTrustGrantTimer(key);
+      _trustGrantTimers[key] = Timer(const Duration(seconds: 15), () {
+        _trustGrantTimers.remove(key);
+        if (_disposed || _pendingTrustGrants.remove(key) == null) return;
+        _log('Trusted-access grant acknowledgement timed out', deviceId: peer.id);
+        _notices.add('No confirmation received yet. Checking the saved access status...');
+        try {
+          sig?.requestTrustStatus(peer.id, peer.pub);
+        } catch (error) {
+          _log('Could not verify timed-out trust grant: $error', deviceId: peer.id);
+        }
+        if (!_disposed) notifyListeners();
+      });
       sig!.send({
         't': 'trust.grant',
         'peerId': peer.id,
@@ -839,6 +857,7 @@ class AppState extends ChangeNotifier {
       _notices.add('Unattended access approval sent to the signaling server');
     } catch (error) {
       _pendingTrustGrants.remove(key);
+      _cancelTrustGrantTimer(key);
       if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
         unawaited(Native.setCameraPrepared(false));
       }
@@ -863,11 +882,16 @@ class AppState extends ChangeNotifier {
       unawaited(Native.setLocationPrepared(false));
     }
     _pendingTrustGrants.remove(key);
+    _cancelTrustGrantTimer(key);
     _pendingTrustRevocations[key] = peer;
     await _persist();
     await _sendTrustRevoke(peer);
     _log('Revoked unattended access for ${peer.id}', deviceId: peer.id);
     notifyListeners();
+  }
+
+  void _cancelTrustGrantTimer(String key) {
+    _trustGrantTimers.remove(key)?.cancel();
   }
 
   Future<void> _sendTrustRevoke(Peer peer) async {
@@ -1131,6 +1155,7 @@ class AppState extends ChangeNotifier {
             isValidDeviceIdentity(peerId, peerPub)) {
           final key = _peerConsentKey(peerId, peerPub);
           final pending = _pendingTrustGrants.remove(key);
+          _cancelTrustGrantTimer(key);
           if (pending != null) {
             final code = message['code'] as String?;
             final reason = message['reason'] as String?;
@@ -1159,6 +1184,7 @@ class AppState extends ChangeNotifier {
             isValidCapabilities(caps)) {
           final key = _peerConsentKey(peerId, peerPub);
           final pending = _pendingTrustGrants.remove(key);
+          _cancelTrustGrantTimer(key);
           if (pending != null &&
               caps.length == pending.caps.length &&
               isCapabilitySubset(List<String>.from(caps), pending.caps) &&
