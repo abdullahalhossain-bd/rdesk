@@ -292,7 +292,7 @@ class AppState extends ChangeNotifier {
     }
 
     // Restore trusted camera standby while the app is visible; never prompt here.
-    unawaited(restoreTrustedCameraStandby());
+    unawaited(restoreTrustedStandby());
 
     // Android's accessibility bridge is optional during startup. A slow or
     // unavailable platform channel must not hold the first frame hostage.
@@ -315,6 +315,76 @@ class AppState extends ChangeNotifier {
     if (!_disposed) {
       notifyListeners();
     }
+  }
+
+  Future<void> restoreTrustedStandby() async {
+    final hasCameraGrant = trustedDevices.values.any((device) => device.caps.contains('camera'));
+    final hasLocationGrant = trustedDevices.values.any((device) => device.caps.contains('location'));
+    if (!hasCameraGrant) await Native.setCameraPrepared(false);
+    if (!hasLocationGrant) await Native.setLocationPrepared(false);
+
+    if (hasCameraGrant) {
+      try {
+        if (await Native.trustedPermissionsGranted(const ['camera'])) {
+          await Native.prepareTrustedCamera();
+        } else {
+          await Native.setCameraPrepared(false);
+          _log('Trusted camera standby unavailable: Android camera permission was revoked');
+        }
+      } catch (error) {
+        _log('Trusted camera standby could not be restored: $error');
+      }
+    }
+    if (hasLocationGrant) {
+      try {
+        if (await Native.trustedPermissionsGranted(const ['location'])) {
+          await Native.prepareTrustedLocation();
+        } else {
+          await Native.setLocationPrepared(false);
+          _log('Trusted location standby unavailable: Android location permission was revoked');
+        }
+      } catch (error) {
+        _log('Trusted location standby could not be restored: $error');
+      }
+    }
+  }
+
+  Future<bool> _ensureTrustedPermissionsForGrant(List<String> caps) async {
+    const runtimeCaps = {'camera', 'location', 'audio'};
+    final required = caps.where(runtimeCaps.contains).toSet();
+    if (required.isEmpty) return true;
+    final missing = <String>[];
+    for (final cap in required) {
+      if (!await Native.trustedPermissionsGranted([cap])) missing.add(cap);
+    }
+    if (missing.isEmpty) return true;
+
+    final attempted = <String>{};
+    try {
+      final decoded = jsonDecode(await _store.read(key: 'trusted_permission_attempted') ?? '[]');
+      if (decoded is List) attempted.addAll(decoded.whereType<String>());
+    } catch (error) {
+      _log('Trusted permission attempt history was unreadable: $error');
+    }
+    final firstAttempt = missing.where((cap) => !attempted.contains(cap)).toList();
+    if (firstAttempt.isNotEmpty) {
+      attempted.addAll(firstAttempt);
+      await _store.write(
+        key: 'trusted_permission_attempted',
+        value: jsonEncode(attempted.toList()..sort()),
+      );
+      await Native.requestTrustedPermissions(firstAttempt);
+    }
+    final stillMissing = <String>[];
+    for (final cap in required) {
+      if (!await Native.trustedPermissionsGranted([cap])) stillMissing.add(cap);
+    }
+    if (stillMissing.isNotEmpty) {
+      _notices.add('Missing ${stillMissing.join(', ')} permission. Enable it in Android Settings; RDesk will not repeat the same system prompt.');
+      if (!_disposed) notifyListeners();
+      return false;
+    }
+    return true;
   }
 
   // ---------- persistence ----------
@@ -687,6 +757,7 @@ class AppState extends ChangeNotifier {
       final permissionsGranted = await _ensureTrustedPermissionsForGrant(approved);
       if (!permissionsGranted) return;
       if (approved.contains('camera')) await Native.prepareTrustedCamera();
+      if (approved.contains('location')) await Native.prepareTrustedLocation();
       final signature = await identity.sign(trustGrantMessage(
         identity.deviceId,
         identity.pub,
@@ -715,6 +786,9 @@ class AppState extends ChangeNotifier {
       if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
         unawaited(Native.setCameraPrepared(false));
       }
+      if (!trustedDevices.values.any((device) => device.caps.contains('location'))) {
+        unawaited(Native.setLocationPrepared(false));
+      }
       _log('Unattended access grant failed: $error', deviceId: peer.id);
       _notices.add('Could not enable unattended access: $error');
     } finally {
@@ -728,6 +802,9 @@ class AppState extends ChangeNotifier {
     trustedDevices.remove(key);
     if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
       unawaited(Native.setCameraPrepared(false));
+    }
+    if (!trustedDevices.values.any((device) => device.caps.contains('location'))) {
+      unawaited(Native.setLocationPrepared(false));
     }
     _pendingTrustGrants.remove(key);
     _pendingTrustRevocations[key] = peer;
@@ -942,6 +1019,9 @@ class AppState extends ChangeNotifier {
         if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
           unawaited(Native.setCameraPrepared(false));
         }
+        if (!trustedDevices.values.any((device) => device.caps.contains('location'))) {
+          unawaited(Native.setLocationPrepared(false));
+        }
         _pendingTrustGrants
             .removeWhere((key, value) => value.peer.id == message['peer']);
         _pendingTrustRevocations
@@ -964,6 +1044,9 @@ class AppState extends ChangeNotifier {
                 : '${_errorText(code)} (${reason.replaceAll('_', ' ')})';
             if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
               unawaited(Native.setCameraPrepared(false));
+            }
+            if (!trustedDevices.values.any((device) => device.caps.contains('location'))) {
+              unawaited(Native.setLocationPrepared(false));
             }
             _log('Unattended access grant rejected: $detail', deviceId: peerId);
             _notices.add('Could not enable unattended access: $detail');
@@ -995,7 +1078,7 @@ class AppState extends ChangeNotifier {
               lastConnectedAt: 0,
             );
             unawaited(_persist());
-            if (caps.contains('camera')) unawaited(restoreTrustedCameraStandby());
+            if (caps.contains('camera') || caps.contains('location')) unawaited(restoreTrustedStandby());
             _notices.add('Unattended access enabled for ${formatId(peerId)}');
           }
         }
