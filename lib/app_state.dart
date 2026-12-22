@@ -384,8 +384,14 @@ class AppState extends ChangeNotifier {
     }
 
     final firstAttempt = missing.where((cap) => !attempted.contains(cap)).toList();
+    final requestNotificationPermission =
+        firstAttempt.isNotEmpty && !attempted.contains('notifications');
     if (firstAttempt.isNotEmpty) {
       attempted.addAll(firstAttempt);
+      historyChanged = true;
+    }
+    if (requestNotificationPermission) {
+      attempted.add('notifications');
       historyChanged = true;
     }
     if (historyChanged) {
@@ -400,6 +406,7 @@ class AppState extends ChangeNotifier {
       await Native.requestTrustedPermissions(
         firstAttempt,
         forUnattendedSetup: true,
+        requestNotificationPermission: requestNotificationPermission,
       );
     }
 
