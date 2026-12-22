@@ -75,6 +75,19 @@ class MainActivity : FlutterActivity() {
                         else result.error("camera_service_failed", error, null)
                     }
                 }
+                "prepareTrustedLocation" -> {
+                    val hasLocationPermission =
+                        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                        checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    if (!hasLocationPermission) {
+                        result.error("location_permission_missing", "Grant Location permission during unattended-access setup", null)
+                    } else {
+                        RDeskProjectionService.setLocationPrepared(this, true) { error ->
+                            if (error == null) result.success(null)
+                            else result.error("location_standby_failed", error, null)
+                        }
+                    }
+                }
                 "prepareTrustedCamera" -> {
                     if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                         result.error("camera_permission_missing", "Grant Camera permission during unattended-access setup", null)
