@@ -933,6 +933,28 @@ class AppState extends ChangeNotifier {
             .removeWhere((key, value) => value.id == message['peer']);
         unawaited(_persist());
 
+      case 'trust.grant.failed':
+        final peerId = message['peerId'];
+        final peerPub = message['peerPub'];
+        if (peerId is String &&
+            peerPub is String &&
+            isValidDeviceIdentity(peerId, peerPub)) {
+          final key = _peerConsentKey(peerId, peerPub);
+          final pending = _pendingTrustGrants.remove(key);
+          if (pending != null) {
+            final code = message['code'] as String?;
+            final reason = message['reason'] as String?;
+            final detail = reason == null || reason.isEmpty
+                ? _errorText(code)
+                : '${_errorText(code)} (${reason.replaceAll('_', ' ')})';
+            _log(
+              'Unattended access grant rejected: $detail',
+              deviceId: peerId,
+            );
+            _notices.add('Could not enable unattended access: $detail');
+          }
+        }
+
       case 'trust.granted':
         final peerId = message['peerId'];
         final peerPub = message['peerPub'];
