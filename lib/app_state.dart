@@ -571,10 +571,6 @@ class AppState extends ChangeNotifier {
 
     _retry?.cancel();
     _retry = null;
-    for (final timer in _trustGrantTimers.values) {
-      timer.cancel();
-    }
-    _trustGrantTimers.clear();
 
     _connecting = true;
 
@@ -726,6 +722,10 @@ class AppState extends ChangeNotifier {
   Future<void> disconnect() async {
     _retry?.cancel();
     _retry = null;
+    for (final timer in _trustGrantTimers.values) {
+      timer.cancel();
+    }
+    _trustGrantTimers.clear();
 
     _connectionGeneration++;
 
@@ -1102,8 +1102,14 @@ class AppState extends ChangeNotifier {
         if (!trustedDevices.values.any((device) => device.caps.contains('location'))) {
           unawaited(Native.setLocationPrepared(false));
         }
-        _pendingTrustGrants
-            .removeWhere((key, value) => value.peer.id == message['peer']);
+        final removedGrantKeys = _pendingTrustGrants.entries
+            .where((entry) => entry.value.peer.id == message['peer'])
+            .map((entry) => entry.key)
+            .toList();
+        for (final key in removedGrantKeys) {
+          _pendingTrustGrants.remove(key);
+          _cancelTrustGrantTimer(key);
+        }
         _pendingTrustRevocations
             .removeWhere((key, value) => value.id == message['peer']);
         unawaited(_persist());
