@@ -464,7 +464,8 @@ class HostSession extends RtcSession {
           onDiagnostic?.call(
             'Camera capture startup failed: $e\n${trace.length > 3000 ? trace.substring(0, 3000) : trace}',
           );
-          if (!screenReady.value) rethrow;
+          // Camera is an optional source when another approved capability
+          // (screen, location, voice, or files) can keep the session useful.
         }
       }
       if (!screenReady.value &&
