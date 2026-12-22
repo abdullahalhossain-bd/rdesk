@@ -18,17 +18,13 @@ subprojects {
 subprojects {
     project.evaluationDependsOn(":app")
 
-    // Apply the Android SDK level to every Android subproject, including
-    // Flutter plugins such as flutter_webrtc. Use the typed AGP DSL so this
-    // also works with the current Android Gradle Plugin.
-    plugins.withId("com.android.application") {
-        extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
-            compileSdk = 36
-        }
-    }
-    plugins.withId("com.android.library") {
-        extensions.configure<com.android.build.api.dsl.LibraryExtension> {
-            compileSdk = 36
+    // Flutter plugins may declare their own older compileSdk in their
+    // Android build.gradle. Apply the app's supported SDK after each plugin
+    // has finished evaluating, so AAR metadata checks use API 36 as well.
+    afterEvaluate {
+        val androidExtension = extensions.findByName("android")
+        if (androidExtension is com.android.build.gradle.BaseExtension) {
+            androidExtension.compileSdkVersion(36)
         }
     }
 }
