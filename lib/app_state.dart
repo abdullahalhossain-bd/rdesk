@@ -1154,6 +1154,12 @@ class AppState extends ChangeNotifier {
               isValidDeviceIdentity(peerId, peerPub) &&
               paired.any((peer) => peer.id == peerId && peer.pub == peerPub)) {
             final key = _peerConsentKey(peerId, peerPub);
+            if (_pendingTrustRevocations.containsKey(key)) {
+              if (message['granted'] == true) {
+                unawaited(_sendTrustRevoke(Peer(peerId, peerPub)));
+              }
+              break;
+            }
             final timedOutCheck = _trustGrantStatusChecks.remove(key);
             if (message['granted'] == true) {
               final caps = message['caps'];
