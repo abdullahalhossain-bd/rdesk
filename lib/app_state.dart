@@ -353,6 +353,7 @@ class AppState extends ChangeNotifier {
     const runtimeCaps = {'camera', 'location', 'audio'};
     final required = caps.where(runtimeCaps.contains).toSet();
     if (required.isEmpty) return true;
+
     final missing = <String>[];
     for (final cap in required) {
       if (!await Native.trustedPermissionsGranted([cap])) missing.add(cap);
@@ -360,16 +361,20 @@ class AppState extends ChangeNotifier {
 
     final attempted = <String>{};
     try {
-      final decoded = jsonDecode(await _store.read(key: 'trusted_permission_attempted') ?? '[]');
+      final decoded = jsonDecode(
+        await _store.read(key: 'trusted_permission_attempted') ?? '[]',
+      );
       if (decoded is List) attempted.addAll(decoded.whereType<String>());
     } catch (error) {
       _log('Trusted permission attempt history was unreadable: $error');
     }
-    // A permission already granted by the time the owner configures trust is
-    // considered seen too. If Android later revokes it, do not prompt again.
+
+    var historyChanged = false;
+    for (final cap in required.where((cap) => !missing.contains(cap))) {
+      historyChanged = attempted.add(cap) || historyChanged;
+    }
     if (missing.isEmpty) {
-      final changed = required.any((cap) => attempted.add(cap));
-      if (changed) {
+      if (historyChanged) {
         await _store.write(
           key: 'trusted_permission_attempted',
           value: jsonEncode(attempted.toList()..sort()),
@@ -377,21 +382,32 @@ class AppState extends ChangeNotifier {
       }
       return true;
     }
+
     final firstAttempt = missing.where((cap) => !attempted.contains(cap)).toList();
     if (firstAttempt.isNotEmpty) {
       attempted.addAll(firstAttempt);
+      historyChanged = true;
+    }
+    if (historyChanged) {
+      // Persist before opening Android's dialog so process recreation cannot
+      // cause the same capability to be prompted repeatedly.
       await _store.write(
         key: 'trusted_permission_attempted',
         value: jsonEncode(attempted.toList()..sort()),
       );
+    }
+    if (firstAttempt.isNotEmpty) {
       await Native.requestTrustedPermissions(firstAttempt);
     }
+
     final stillMissing = <String>[];
     for (final cap in required) {
       if (!await Native.trustedPermissionsGranted([cap])) stillMissing.add(cap);
     }
     if (stillMissing.isNotEmpty) {
-      _notices.add('Missing ${stillMissing.join(', ')} permission. Enable it in Android Settings; RDesk will not repeat the same system prompt.');
+      _notices.add(
+        'Missing ${stillMissing.join(', ')} permission. Enable it in Android Settings; RDesk will not repeat the same system prompt.',
+      );
       if (!_disposed) notifyListeners();
       return false;
     }
