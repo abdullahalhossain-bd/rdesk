@@ -621,6 +621,9 @@ class AppState extends ChangeNotifier {
       _delay = 2;
 
       _log('Connected to signaling server (device ${client.deviceId})');
+      // Deliver revocations before querying authoritative status, so an old
+      // grant cannot briefly reappear while its revoke is still queued.
+      await _flushPendingTrustRevocations();
       for (final peer in paired) {
         try {
           client.requestTrustStatus(peer.id, peer.pub);
@@ -628,7 +631,6 @@ class AppState extends ChangeNotifier {
           _log('Could not refresh trusted access for ${peer.id}: $error', deviceId: peer.id);
         }
       }
-      unawaited(_flushPendingTrustRevocations());
     } catch (e) {
       if (!_disposed && generation == _connectionGeneration) {
         status = 'offline';
