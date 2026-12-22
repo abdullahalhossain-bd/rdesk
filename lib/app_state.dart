@@ -155,6 +155,7 @@ class AppState extends ChangeNotifier {
   bool _connecting = false;
   bool _disposed = false;
   Future<void> _persistQueue = Future<void>.value();
+  Future<bool>? _trustedPermissionFlow;
 
   IncomingRequest? _accepted;
   List<String>? _acceptedCaps;
@@ -360,7 +361,21 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<bool> _ensureTrustedPermissionsForGrant(List<String> caps) async {
+  Future<bool> _ensureTrustedPermissionsForGrant(List<String> caps) {
+    final pending = _trustedPermissionFlow;
+    if (pending != null) return pending;
+
+    late final Future<bool> flow;
+    flow = _ensureTrustedPermissionsImpl(caps).whenComplete(() {
+      if (identical(_trustedPermissionFlow, flow)) {
+        _trustedPermissionFlow = null;
+      }
+    });
+    _trustedPermissionFlow = flow;
+    return flow;
+  }
+
+  Future<bool> _ensureTrustedPermissionsImpl(List<String> caps) async {
     const runtimeCaps = {'camera', 'location', 'audio'};
     final required = caps.where(runtimeCaps.contains).toSet();
     if (required.isEmpty) return true;
