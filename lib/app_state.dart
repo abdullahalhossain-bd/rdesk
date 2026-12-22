@@ -1161,6 +1161,10 @@ class AppState extends ChangeNotifier {
               break;
             }
             final timedOutCheck = _trustGrantStatusChecks.remove(key);
+            final pendingGrant = message['granted'] == true
+                ? _pendingTrustGrants.remove(key)
+                : null;
+            if (pendingGrant != null) _cancelTrustGrantTimer(key);
             if (message['granted'] == true) {
               final caps = message['caps'];
               if (!isValidUnattendedCapabilities(caps)) {
@@ -1177,11 +1181,11 @@ class AppState extends ChangeNotifier {
               final previous = trustedDevices[key];
               trustedDevices[key] = TrustedDevice(
                 peer: Peer(peerId, peerPub),
-                name: previous?.name ?? 'Device ${formatId(peerId)}',
+                name: previous?.name ?? pendingGrant?.name ?? 'Device ${formatId(peerId)}',
                 caps: List<String>.from(caps as List),
                 createdAt: message['createdAt'] is int
                     ? message['createdAt'] as int
-                    : previous?.createdAt ?? DateTime.now().millisecondsSinceEpoch,
+                    : previous?.createdAt ?? pendingGrant?.createdAt ?? DateTime.now().millisecondsSinceEpoch,
                 lastConnectedAt: message['lastConnectedAt'] is int
                     ? message['lastConnectedAt'] as int
                     : previous?.lastConnectedAt ?? 0,
