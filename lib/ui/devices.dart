@@ -72,10 +72,8 @@ class _DevicesPageState extends State<DevicesPage> {
     }
 
     final name = TextEditingController(text: 'Device ${formatId(peer.id)}');
-    final selected = <String>{'view', 'control'};
+    final selected = <String>{};
     const labels = {
-      'view': 'View screen',
-      'control': 'Control device',
       'camera': 'Camera',
       'location': 'Live location',
       'audio': 'Voice communication',
