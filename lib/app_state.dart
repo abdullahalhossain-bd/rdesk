@@ -1187,7 +1187,7 @@ class AppState extends ChangeNotifier {
             peerPub is String &&
             caps is List &&
             isValidDeviceIdentity(peerId, peerPub) &&
-            isValidCapabilities(caps)) {
+            isValidUnattendedCapabilities(caps)) {
           final key = _peerConsentKey(peerId, peerPub);
           final pending = _pendingTrustGrants.remove(key);
           _cancelTrustGrantTimer(key);
@@ -1207,6 +1207,18 @@ class AppState extends ChangeNotifier {
             unawaited(_persist());
             if (caps.contains('camera') || caps.contains('location')) unawaited(restoreTrustedStandby());
             _notices.add('Unattended access enabled for ${formatId(peerId)}');
+          } else if (pending != null) {
+            _log(
+              'Rejected mismatched trusted-access acknowledgement',
+              deviceId: peerId,
+            );
+            _notices.add('The server returned an unexpected permission set. Access was not enabled locally.');
+            if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
+              unawaited(Native.setCameraPrepared(false));
+            }
+            if (!trustedDevices.values.any((device) => device.caps.contains('location'))) {
+              unawaited(Native.setLocationPrepared(false));
+            }
           }
         }
 
