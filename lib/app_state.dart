@@ -1096,7 +1096,11 @@ class AppState extends ChangeNotifier {
             if (message['granted'] == true) {
               final caps = message['caps'];
               if (!isValidUnattendedCapabilities(caps)) {
-                _log('Ignored invalid trusted-access status from signaling server', deviceId: peerId);
+                _log(
+                  'Revoking a legacy unattended grant that includes screen capture or control',
+                  deviceId: peerId,
+                );
+                unawaited(revokeUnattended(Peer(peerId, peerPub)));
                 break;
               }
               final previous = trustedDevices[key];
@@ -1215,8 +1219,10 @@ class AppState extends ChangeNotifier {
         final pairedPeer = paired.any((p) => p.id == id && p.pub == pub);
         final localGrant = trustedDevices[_peerConsentKey(id, pub)];
         final unattended = message['unattended'] == true &&
+            isValidUnattendedCapabilities(requestedCaps) &&
             pairedPeer &&
             localGrant != null &&
+            isValidUnattendedCapabilities(localGrant.caps) &&
             isCapabilitySubset(requestedCaps, localGrant.caps);
         incoming = IncomingRequest(
           sessionId,
