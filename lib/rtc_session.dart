@@ -669,7 +669,11 @@ class ViewerSession extends RtcSession {
       connected.addListener(() {
         if (connected.value) {
           _connectTimeout?.cancel();
-          if (caps.contains('view') || caps.contains('camera')) {
+          final hasNonVideoCapability = caps.contains('location') ||
+              caps.contains('audio') ||
+              caps.contains('files');
+          if ((caps.contains('view') || caps.contains('camera')) &&
+              !hasNonVideoCapability) {
             _videoTimeout ??= Timer(const Duration(seconds: 25), () {
               final gotExpected =
                   (caps.contains('view') && hasScreenTrack.value) ||
