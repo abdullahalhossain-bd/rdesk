@@ -230,8 +230,20 @@ Future<void> main() async {
       return true;
     };
 
-    await appState.init();
-    runApp(RdeskApp(state: appState));
+    Object? startupError;
+    try {
+      await appState.init().timeout(const Duration(seconds: 25));
+    } catch (error, stack) {
+      startupError = error;
+      unawaited(appState.recordCrash(
+        error,
+        stack,
+        source: 'Startup initialization',
+      ));
+    }
+    runApp(startupError == null
+        ? RdeskApp(state: appState)
+        : RDeskStartupFailure(error: startupError.toString()));
   }, (error, stack) {
     final current = state;
     if (current != null) {
@@ -239,6 +251,47 @@ Future<void> main() async {
           current.recordCrash(error, stack, source: 'Uncaught async zone'));
     }
   });
+}
+
+class RDeskStartupFailure extends StatelessWidget {
+  const RDeskStartupFailure({super.key, required this.error});
+  final String error;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'RDesk startup error',
+        theme: ThemeData.dark(useMaterial3: true),
+        home: Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Icon(Icons.error_outline_rounded, size: 48),
+                      const SizedBox(height: 16),
+                      Text('RDesk could not finish starting',
+                          style: Theme.of(context).textTheme.headlineSmall),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Your device identity was not changed. Check Android '
+                        'storage permissions and reopen the app. The startup '
+                        'error is recorded for diagnostics.',
+                      ),
+                      const SizedBox(height: 16),
+                      SelectableText(error),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class RdeskApp extends StatelessWidget {
