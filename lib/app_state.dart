@@ -291,9 +291,6 @@ class AppState extends ChangeNotifier {
       _log('Stored audit log could not be loaded: $error');
     }
 
-    // Restore trusted camera standby while the app is visible; never prompt here.
-    unawaited(restoreTrustedStandby());
-
     // Android's accessibility bridge is optional during startup. A slow or
     // unavailable platform channel must not hold the first frame hostage.
     await refreshAccessibility();
@@ -324,6 +321,7 @@ class AppState extends ChangeNotifier {
       await _ensureTrustedPermissionsForGrant(
         const ['camera', 'location', 'audio'],
       );
+      await restoreTrustedStandby();
     } catch (error) {
       _log('Initial permission check failed: $error');
     }
