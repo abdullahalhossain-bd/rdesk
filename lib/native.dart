@@ -52,6 +52,10 @@ class Native {
 
   /// Starts a visible camera foreground-service standby while the owner is
   /// completing unattended-access setup. This must be called from a visible UI.
+  static Future<void> prepareTrustedLocation() async {
+    if (_ok) await _ch.invokeMethod('prepareTrustedLocation');
+  }
+
   static Future<void> prepareTrustedCamera() async {
     if (_ok) await _ch.invokeMethod('prepareTrustedCamera');
   }
