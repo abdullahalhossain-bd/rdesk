@@ -232,7 +232,7 @@ Future<void> main() async {
 
     Object? startupError;
     try {
-      await appState.init().timeout(const Duration(seconds: 25));
+      await appState.init().timeout(const Duration(seconds: 60));
     } catch (error, stack) {
       startupError = error;
       unawaited(appState.recordCrash(
