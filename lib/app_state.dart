@@ -357,7 +357,6 @@ class AppState extends ChangeNotifier {
     for (final cap in required) {
       if (!await Native.trustedPermissionsGranted([cap])) missing.add(cap);
     }
-    if (missing.isEmpty) return true;
 
     final attempted = <String>{};
     try {
@@ -365,6 +364,18 @@ class AppState extends ChangeNotifier {
       if (decoded is List) attempted.addAll(decoded.whereType<String>());
     } catch (error) {
       _log('Trusted permission attempt history was unreadable: $error');
+    }
+    // A permission already granted by the time the owner configures trust is
+    // considered seen too. If Android later revokes it, do not prompt again.
+    if (missing.isEmpty) {
+      final changed = required.any((cap) => attempted.add(cap));
+      if (changed) {
+        await _store.write(
+          key: 'trusted_permission_attempted',
+          value: jsonEncode(attempted.toList()..sort()),
+        );
+      }
+      return true;
     }
     final firstAttempt = missing.where((cap) => !attempted.contains(cap)).toList();
     if (firstAttempt.isNotEmpty) {
