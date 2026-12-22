@@ -75,6 +75,15 @@ class MainActivity : FlutterActivity() {
                         else result.error("camera_service_failed", error, null)
                     }
                 }
+                "setLocationPrepared" -> {
+                    RDeskProjectionService.setLocationPrepared(
+                        this,
+                        call.argument<Boolean>("enabled") == true
+                    ) { error ->
+                        if (error == null) result.success(null)
+                        else result.error("location_standby_failed", error, null)
+                    }
+                }
                 "prepareTrustedLocation" -> {
                     val hasLocationPermission =
                         checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
