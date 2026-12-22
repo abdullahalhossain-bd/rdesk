@@ -1092,6 +1092,9 @@ class AppState extends ChangeNotifier {
           if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
             unawaited(Native.setCameraPrepared(false));
           }
+          if (!trustedDevices.values.any((device) => device.caps.contains('location'))) {
+            unawaited(Native.setLocationPrepared(false));
+          }
           _pendingTrustRevocations.remove(key);
           _pendingTrustGrants.remove(key);
           unawaited(_persist());
