@@ -402,6 +402,36 @@ class _HomePageState extends State<HomePage> {
                 label: const Text('Request secure connection'),
               ),
             ),
+            if (!online) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: state.status == 'connecting'
+                      ? null
+                      : () => state.connect(),
+                  icon: state.status == 'connecting'
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh_rounded),
+                  label: Text(state.status == 'connecting'
+                      ? 'Connecting to signaling…'
+                      : 'Retry server connection'),
+                ),
+              ),
+              if (state.statusDetail != null) ...[
+                const SizedBox(height: 8),
+                SelectableText(
+                  state.statusDetail!,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                ),
+              ],
+            ],
             const SizedBox(height: 9),
             Text(
               'A one-time connection does not require pairing. Pair from Devices to save a trusted device for future sessions; the device owner still approves access.',
