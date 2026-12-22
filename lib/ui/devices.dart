@@ -80,7 +80,6 @@ class _DevicesPageState extends State<DevicesPage> {
       'location': 'Live location',
       'audio': 'Voice communication',
       'files': 'File transfer',
-      'clipboard': 'Clipboard',
     };
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
@@ -93,7 +92,7 @@ class _DevicesPageState extends State<DevicesPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                    'The device owner is granting this paired controller access without a new approval prompt. Only the permissions selected here will be allowed.'),
+                    'Grant only these capabilities without a new approval prompt. Android requires fresh system approval for every screen capture, so screen sharing and remote control are not available as unattended permissions.'),
                 const SizedBox(height: 12),
                 TextField(
                   controller: name,
@@ -126,7 +125,7 @@ class _DevicesPageState extends State<DevicesPage> {
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Cancel')),
             FilledButton(
-              onPressed: isValidCapabilities(selected.toList())
+              onPressed: isValidUnattendedCapabilities(selected.toList())
                   ? () => Navigator.pop(context, {
                         'name': name.text.trim(),
                         'caps': selected.toList(),
