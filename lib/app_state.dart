@@ -1368,6 +1368,11 @@ class AppState extends ChangeNotifier {
               reason,
               request.sessionId,
             ),
+            onDiagnostic: (message) => _log(
+              message,
+              deviceId: request.fromId,
+              sessionId: request.sessionId,
+            ),
           );
 
           host = session;
