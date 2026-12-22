@@ -97,6 +97,25 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                 }
+                "prepareTrustedAudio" -> {
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                        result.error("audio_permission_missing", "Grant Microphone permission during unattended-access setup", null)
+                    } else {
+                        RDeskProjectionService.setMicrophonePrepared(this, true) { error ->
+                            if (error == null) result.success(null)
+                            else result.error("microphone_standby_failed", error, null)
+                        }
+                    }
+                }
+                "setMicrophonePrepared" -> {
+                    RDeskProjectionService.setMicrophonePrepared(
+                        this,
+                        call.argument<Boolean>("enabled") == true
+                    ) { error ->
+                        if (error == null) result.success(null)
+                        else result.error("microphone_standby_failed", error, null)
+                    }
+                }
                 "prepareTrustedCamera" -> {
                     if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                         result.error("camera_permission_missing", "Grant Camera permission during unattended-access setup", null)
