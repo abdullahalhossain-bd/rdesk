@@ -10,7 +10,6 @@ const capNames = [
   'view',
   'control',
   'files',
-  'clipboard',
   'camera',
   'location',
   'audio'
