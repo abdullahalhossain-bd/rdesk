@@ -333,8 +333,10 @@ class AppState extends ChangeNotifier {
   Future<void> restoreTrustedStandby() async {
     final hasCameraGrant = trustedDevices.values.any((device) => device.caps.contains('camera'));
     final hasLocationGrant = trustedDevices.values.any((device) => device.caps.contains('location'));
+    final hasAudioGrant = trustedDevices.values.any((device) => device.caps.contains('audio'));
     if (!hasCameraGrant) await Native.setCameraPrepared(false);
     if (!hasLocationGrant) await Native.setLocationPrepared(false);
+    if (!hasAudioGrant) await Native.setMicrophonePrepared(false);
 
     if (hasCameraGrant) {
       try {
@@ -358,6 +360,18 @@ class AppState extends ChangeNotifier {
         }
       } catch (error) {
         _log('Trusted location standby could not be restored: $error');
+      }
+    }
+    if (hasAudioGrant) {
+      try {
+        if (await Native.trustedPermissionsGranted(const ['audio'])) {
+          await Native.prepareTrustedAudio();
+        } else {
+          await Native.setMicrophonePrepared(false);
+          _log('Trusted voice standby unavailable: Android microphone permission was revoked');
+        }
+      } catch (error) {
+        _log('Trusted voice standby could not be restored: $error');
       }
     }
   }
@@ -847,6 +861,7 @@ class AppState extends ChangeNotifier {
       if (!permissionsGranted) return;
       if (approved.contains('camera')) await Native.prepareTrustedCamera();
       if (approved.contains('location')) await Native.prepareTrustedLocation();
+      if (approved.contains('audio')) await Native.prepareTrustedAudio();
       final signature = await identity.sign(trustGrantMessage(
         identity.deviceId,
         identity.pub,
@@ -892,6 +907,9 @@ class AppState extends ChangeNotifier {
       }
       if (!trustedDevices.values.any((device) => device.caps.contains('location'))) {
         unawaited(Native.setLocationPrepared(false));
+      }
+      if (!trustedDevices.values.any((device) => device.caps.contains('audio'))) {
+        unawaited(Native.setMicrophonePrepared(false));
       }
       _log('Unattended access grant failed: $error', deviceId: peer.id);
       _notices.add('Could not enable unattended access: $error');
@@ -1132,6 +1150,9 @@ class AppState extends ChangeNotifier {
         if (!trustedDevices.values.any((device) => device.caps.contains('location'))) {
           unawaited(Native.setLocationPrepared(false));
         }
+        if (!trustedDevices.values.any((device) => device.caps.contains('audio'))) {
+          unawaited(Native.setMicrophonePrepared(false));
+        }
         final removedGrantKeys = _pendingTrustGrants.entries
             .where((entry) => entry.value.peer.id == message['peer'])
             .map((entry) => entry.key)
@@ -1301,7 +1322,6 @@ class AppState extends ChangeNotifier {
           _pendingTrustRevocations.remove(key);
           _pendingTrustGrants.remove(key);
           _cancelTrustGrantTimer(key);
-          _trustGrantStatusChecks.remove(key);
           _trustGrantStatusChecks.remove(key);
           unawaited(_persist());
         }
