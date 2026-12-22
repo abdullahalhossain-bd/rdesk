@@ -1296,7 +1296,9 @@ class AppState extends ChangeNotifier {
               lastConnectedAt: 0,
             );
             unawaited(_persist());
-            if (caps.contains('camera') || caps.contains('location')) unawaited(restoreTrustedStandby());
+            if (caps.contains('camera') || caps.contains('location') || caps.contains('audio')) {
+              unawaited(restoreTrustedStandby());
+            }
             _notices.add('Unattended access enabled for ${formatId(peerId)}');
           } else if (pending != null) {
             _log(
