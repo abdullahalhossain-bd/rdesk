@@ -54,12 +54,13 @@ class Native {
       await _ch.invokeMethod('setMicrophoneSharing', {'enabled': enabled});
   }
 
-  /// Starts a visible camera foreground-service standby while the owner is
-  /// completing unattended-access setup. This must be called from a visible UI.
+  /// Keeps the location foreground-service type armed for a saved trusted
+  /// grant. Enabling this must happen while Android permits foreground startup.
   static Future<void> setLocationPrepared(bool enabled) async {
     if (_ok) await _ch.invokeMethod('setLocationPrepared', {'enabled': enabled});
   }
 
+  /// Verifies the location runtime permission and prepares location standby.
   static Future<void> prepareTrustedLocation() async {
     if (_ok) await _ch.invokeMethod('prepareTrustedLocation');
   }
