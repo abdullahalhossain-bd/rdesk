@@ -1161,10 +1161,7 @@ class AppState extends ChangeNotifier {
               break;
             }
             final timedOutCheck = _trustGrantStatusChecks.remove(key);
-            final pendingGrant = message['granted'] == true
-                ? _pendingTrustGrants.remove(key)
-                : null;
-            if (pendingGrant != null) _cancelTrustGrantTimer(key);
+            final pendingGrant = _pendingTrustGrants[key];
             if (message['granted'] == true) {
               final caps = message['caps'];
               if (!isValidUnattendedCapabilities(caps)) {
@@ -1177,6 +1174,22 @@ class AppState extends ChangeNotifier {
                   _notices.add('The server has an older unsupported access grant; RDesk is revoking it.');
                 }
                 break;
+              }
+              if (pendingGrant != null &&
+                  (caps.length != pendingGrant.caps.length ||
+                      !isCapabilitySubset(
+                        List<String>.from(caps as List),
+                        pendingGrant.caps,
+                      ))) {
+                _log(
+                  'Server trust status does not match the pending permission selection',
+                  deviceId: peerId,
+                );
+                break;
+              }
+              if (pendingGrant != null) {
+                _pendingTrustGrants.remove(key);
+                _cancelTrustGrantTimer(key);
               }
               final previous = trustedDevices[key];
               trustedDevices[key] = TrustedDevice(
