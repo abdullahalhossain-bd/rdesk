@@ -65,6 +65,17 @@ class Native {
     if (_ok) await _ch.invokeMethod('prepareTrustedLocation');
   }
 
+  /// Prepares the microphone foreground-service type for trusted voice sessions.
+  static Future<void> prepareTrustedAudio() async {
+    if (_ok) await _ch.invokeMethod('prepareTrustedAudio');
+  }
+
+  static Future<void> setMicrophonePrepared(bool enabled) async {
+    if (_ok) {
+      await _ch.invokeMethod('setMicrophonePrepared', {'enabled': enabled});
+    }
+  }
+
   static Future<void> prepareTrustedCamera() async {
     if (_ok) await _ch.invokeMethod('prepareTrustedCamera');
   }
