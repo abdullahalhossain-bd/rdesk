@@ -3,8 +3,8 @@ import 'package:rdesk_app/file_transfer.dart';
 
 void main() {
   group('file transfer input limits', () {
-    test('caps in-memory transfers at 25 MiB', () {
-      expect(maxFileBytes, 25 * 1024 * 1024);
+    test('caps in-memory transfers at 200 MiB', () {
+      expect(maxFileBytes, 200 * 1024 * 1024);
     });
 
     test('strips path components from received filenames', () {
