@@ -939,11 +939,36 @@ class AppState extends ChangeNotifier {
             .removeWhere((key) => key.startsWith('${message['peer']}:'));
         trustedDevices
             .removeWhere((key, value) => value.peer.id == message['peer']);
+        if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
+          unawaited(Native.setCameraPrepared(false));
+        }
         _pendingTrustGrants
             .removeWhere((key, value) => value.peer.id == message['peer']);
         _pendingTrustRevocations
             .removeWhere((key, value) => value.id == message['peer']);
         unawaited(_persist());
+
+      case 'trust.grant.failed':
+        final peerId = message['peerId'];
+        final peerPub = message['peerPub'];
+        if (peerId is String &&
+            peerPub is String &&
+            isValidDeviceIdentity(peerId, peerPub)) {
+          final key = _peerConsentKey(peerId, peerPub);
+          final pending = _pendingTrustGrants.remove(key);
+          if (pending != null) {
+            final code = message['code'] as String?;
+            final reason = message['reason'] as String?;
+            final detail = reason == null || reason.isEmpty
+                ? _errorText(code)
+                : '${_errorText(code)} (${reason.replaceAll('_', ' ')})';
+            if (!trustedDevices.values.any((device) => device.caps.contains('camera'))) {
+              unawaited(Native.setCameraPrepared(false));
+            }
+            _log('Unattended access grant rejected: $detail', deviceId: peerId);
+            _notices.add('Could not enable unattended access: $detail');
+          }
+        }
 
       case 'trust.granted':
         final peerId = message['peerId'];
