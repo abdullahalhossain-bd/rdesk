@@ -317,6 +317,18 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Request missing Android runtime permissions once after the first UI frame.
+  /// Later trusted-device setup checks OS state and points to Settings if denied.
+  Future<void> requestInitialPermissionsOnce() async {
+    try {
+      await _ensureTrustedPermissionsForGrant(
+        const ['camera', 'location', 'audio'],
+      );
+    } catch (error) {
+      _log('Initial permission check failed: $error');
+    }
+  }
+
   Future<void> restoreTrustedStandby() async {
     final hasCameraGrant = trustedDevices.values.any((device) => device.caps.contains('camera'));
     final hasLocationGrant = trustedDevices.values.any((device) => device.caps.contains('location'));
