@@ -13,13 +13,17 @@ class Native {
       .map((event) => Map<String, dynamic>.from(event as Map));
 
   static Future<bool> requestTrustedPermissions(
-      List<String> caps, {bool forUnattendedSetup = false}) async {
+      List<String> caps, {
+      bool forUnattendedSetup = false,
+      bool requestNotificationPermission = false,
+    }) async {
     if (!_ok) return true;
     return await _ch.invokeMethod<bool>('requestTrustedPermissions', {
           'camera': caps.contains('camera'),
           'location': caps.contains('location'),
           'audio': caps.contains('audio'),
           'unattendedSetup': forUnattendedSetup,
+          'requestNotificationPermission': requestNotificationPermission,
         }) ??
         false;
   }
