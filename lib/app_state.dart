@@ -1251,6 +1251,7 @@ class AppState extends ChangeNotifier {
           }
           _pendingTrustRevocations.remove(key);
           _pendingTrustGrants.remove(key);
+          _cancelTrustGrantTimer(key);
           unawaited(_persist());
         }
 
