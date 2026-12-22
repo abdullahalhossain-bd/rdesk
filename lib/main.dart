@@ -244,6 +244,11 @@ Future<void> main() async {
     runApp(startupError == null
         ? RdeskApp(state: appState)
         : RDeskStartupFailure(error: startupError.toString()));
+    if (startupError == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(appState.requestInitialPermissionsOnce());
+      });
+    }
   }, (error, stack) {
     final current = state;
     if (current != null) {
