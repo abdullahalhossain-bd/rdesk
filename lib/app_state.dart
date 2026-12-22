@@ -1524,6 +1524,10 @@ class AppState extends ChangeNotifier {
 
     _retry?.cancel();
     _retry = null;
+    for (final timer in _trustGrantTimers.values) {
+      timer.cancel();
+    }
+    _trustGrantTimers.clear();
 
     _connectionGeneration++;
 
