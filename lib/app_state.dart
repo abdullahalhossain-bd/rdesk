@@ -184,7 +184,7 @@ class AppState extends ChangeNotifier {
 
     // A single damaged legacy preference must not prevent the whole app from
     // starting. Keep the affected collection empty and record a diagnostic.
-    Future<T> readList<T>(
+    Future<List<T>> readList<T>(
       String key,
       T Function(Json) factory,
     ) async {
@@ -196,22 +196,22 @@ class AppState extends ChangeNotifier {
         if (decoded is! List) {
           throw const FormatException('Expected a JSON array');
         }
-        return decoded.map((item) {
+        return decoded.map<T>((item) {
           if (item is! Map<String, dynamic>) {
             throw const FormatException('Expected an object in JSON array');
           }
           return factory(item);
-        }).toList() as T;
+        }).toList();
       } catch (error) {
         _log('Stored data "$key" could not be loaded; using safe defaults: $error');
-        return <dynamic>[] as T;
+        return <T>[];
       }
     }
 
     // Use explicit per-key recovery so a bad record cannot discard unrelated
     // trusted-device or audit state.
     try {
-      paired.addAll(await readList<List<Peer>>('paired', Peer.fromJson));
+      paired.addAll(await readList<Peer>('paired', Peer.fromJson));
     } catch (_) {}
     try {
       final raw = await _store.read(key: 'camera_consents')
@@ -262,7 +262,7 @@ class AppState extends ChangeNotifier {
       _log('Pending trust revocations could not be loaded: $error');
     }
     try {
-      recents.addAll(await readList<List<Recent>>('recents', Recent.fromJson));
+      recents.addAll(await readList<Recent>('recents', Recent.fromJson));
     } catch (_) {}
 
     try {
