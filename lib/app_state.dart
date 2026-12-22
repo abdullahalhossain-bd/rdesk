@@ -1139,6 +1139,7 @@ class AppState extends ChangeNotifier {
         for (final key in removedGrantKeys) {
           _pendingTrustGrants.remove(key);
           _cancelTrustGrantTimer(key);
+          _trustGrantStatusChecks.remove(key);
         }
         _pendingTrustRevocations
             .removeWhere((key, value) => value.id == message['peer']);
