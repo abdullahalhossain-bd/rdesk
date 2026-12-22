@@ -167,90 +167,146 @@ class AppState extends ChangeNotifier {
   // ---------- initialization ----------
 
   Future<void> init() async {
-    final seed = await _store.read(key: 'seed');
+    // The identity seed is security-critical: never silently replace it if
+    // secure storage is unavailable or unreadable.
+    final seed = await _store
+        .read(key: 'seed')
+        .timeout(const Duration(seconds: 8));
 
     if (seed == null) {
       identity = await DeviceIdentity.generate();
-      await _store.write(
-        key: 'seed',
-        value: b64u(await identity.seed()),
-      );
+      await _store
+          .write(key: 'seed', value: b64u(await identity.seed()))
+          .timeout(const Duration(seconds: 8));
     } else {
       identity = await DeviceIdentity.fromSeed(unb64u(seed));
     }
 
-    List<T> load<T>(String value, T Function(Json) factory) {
-      final decoded = jsonDecode(value) as List;
-      return decoded.map((e) => factory(e as Json)).toList();
-    }
-
-    paired.addAll(
-      load(
-        await _store.read(key: 'paired') ?? '[]',
-        Peer.fromJson,
-      ),
-    );
-
-    cameraConsents.addAll(
-      List<String>.from(
-        jsonDecode(await _store.read(key: 'camera_consents') ?? '[]') as List,
-      ),
-    );
-
-    final savedTrusted = jsonDecode(
-      await _store.read(key: 'trusted_devices') ?? '[]',
-    ) as List;
-    for (final item in savedTrusted) {
-      if (item is Json) {
-        final trusted = TrustedDevice.fromJson(item);
-        trustedDevices[_peerConsentKey(trusted.peer.id, trusted.peer.pub)] =
-            trusted;
-      }
-    }
-    final savedRevocations = jsonDecode(
-      await _store.read(key: 'pending_trust_revocations') ?? '[]',
-    ) as List;
-    for (final item in savedRevocations) {
-      if (item is Json) {
-        final peer = Peer.fromJson(item);
-        _pendingTrustRevocations[_peerConsentKey(peer.id, peer.pub)] = peer;
+    // A single damaged legacy preference must not prevent the whole app from
+    // starting. Keep the affected collection empty and record a diagnostic.
+    Future<T> readList<T>(
+      String key,
+      T Function(Json) factory,
+    ) async {
+      try {
+        final raw = await _store
+            .read(key: key)
+            .timeout(const Duration(seconds: 5));
+        final decoded = jsonDecode(raw ?? '[]');
+        if (decoded is! List) {
+          throw const FormatException('Expected a JSON array');
+        }
+        return decoded.map((item) {
+          if (item is! Map<String, dynamic>) {
+            throw const FormatException('Expected an object in JSON array');
+          }
+          return factory(item);
+        }).toList() as T;
+      } catch (error) {
+        _log('Stored data "$key" could not be loaded; using safe defaults: $error');
+        return <dynamic>[] as T;
       }
     }
 
-    recents.addAll(
-      load(
-        await _store.read(key: 'recents') ?? '[]',
-        Recent.fromJson,
-      ),
-    );
-
-    final savedAudit =
-        jsonDecode(await _store.read(key: 'audit') ?? '[]') as List;
-    if (savedAudit.isNotEmpty &&
-        savedAudit.every((item) => item is Map<String, dynamic>)) {
-      // Preserve stored hashes so tampering is detectable after app restart.
-      audit.addAll(savedAudit
-          .take(200)
-          .map((item) => AuditEvent.fromJson(item as Map<String, dynamic>)));
-    } else {
-      // One-time migration from the previous String-only log format.
-      final legacy = <AuditEvent>[];
-      for (var i = 0; i < savedAudit.length; i++) {
-        final item = savedAudit[i];
-        if (item is String) legacy.add(AuditEvent.legacy(item, i));
+    // Use explicit per-key recovery so a bad record cannot discard unrelated
+    // trusted-device or audit state.
+    try {
+      paired.addAll(await readList<List<Peer>>('paired', Peer.fromJson));
+    } catch (_) {}
+    try {
+      final raw = await _store.read(key: 'camera_consents')
+          .timeout(const Duration(seconds: 5));
+      final value = jsonDecode(raw ?? '[]');
+      if (value is List) {
+        cameraConsents.addAll(value.whereType<String>());
+      } else {
+        throw const FormatException('Expected a JSON array');
       }
-      audit.addAll(AuditEvent.sealNewestFirst(legacy.take(200).toList()));
-      if (legacy.isNotEmpty) unawaited(_persist());
+    } catch (error) {
+      _log('Stored camera consent data could not be loaded: $error');
+    }
+    try {
+      final raw = await _store.read(key: 'trusted_devices')
+          .timeout(const Duration(seconds: 5));
+      final saved = jsonDecode(raw ?? '[]');
+      if (saved is! List) throw const FormatException('Expected a JSON array');
+      for (final item in saved) {
+        if (item is Map<String, dynamic>) {
+          try {
+            final trusted = TrustedDevice.fromJson(item);
+            trustedDevices[_peerConsentKey(trusted.peer.id, trusted.peer.pub)] = trusted;
+          } catch (error) {
+            _log('Skipped an invalid trusted-device record: $error');
+          }
+        }
+      }
+    } catch (error) {
+      _log('Stored trusted devices could not be loaded: $error');
+    }
+    try {
+      final raw = await _store.read(key: 'pending_trust_revocations')
+          .timeout(const Duration(seconds: 5));
+      final saved = jsonDecode(raw ?? '[]');
+      if (saved is! List) throw const FormatException('Expected a JSON array');
+      for (final item in saved) {
+        if (item is Map<String, dynamic>) {
+          try {
+            final peer = Peer.fromJson(item);
+            _pendingTrustRevocations[_peerConsentKey(peer.id, peer.pub)] = peer;
+          } catch (error) {
+            _log('Skipped an invalid pending-revocation record: $error');
+          }
+        }
+      }
+    } catch (error) {
+      _log('Pending trust revocations could not be loaded: $error');
+    }
+    try {
+      recents.addAll(await readList<List<Recent>>('recents', Recent.fromJson));
+    } catch (_) {}
+
+    try {
+      final raw = await _store.read(key: 'audit')
+          .timeout(const Duration(seconds: 5));
+      final savedAudit = jsonDecode(raw ?? '[]');
+      if (savedAudit is! List) {
+        throw const FormatException('Expected a JSON array');
+      }
+      if (savedAudit.isNotEmpty &&
+          savedAudit.every((item) => item is Map<String, dynamic>)) {
+        audit.addAll(savedAudit
+            .take(200)
+            .map((item) => AuditEvent.fromJson(item as Map<String, dynamic>)));
+      } else {
+        final legacy = <AuditEvent>[];
+        for (var i = 0; i < savedAudit.length; i++) {
+          final item = savedAudit[i];
+          if (item is String) legacy.add(AuditEvent.legacy(item, i));
+        }
+        audit.addAll(AuditEvent.sealNewestFirst(legacy.take(200).toList()));
+        if (legacy.isNotEmpty) unawaited(_persist());
+      }
+    } catch (error) {
+      _log('Stored audit log could not be loaded: $error');
     }
 
+    // Android's accessibility bridge is optional during startup. A slow or
+    // unavailable platform channel must not hold the first frame hostage.
     await refreshAccessibility();
 
-    // Automatically connect every time the app starts.
+    // Signaling is intentionally background work; the UI is ready regardless
+    // of network availability and retries are handled by connect().
     unawaited(connect());
   }
 
   Future<void> refreshAccessibility() async {
-    accessibilityOn = await Native.accessibilityEnabled();
+    try {
+      accessibilityOn = await Native.accessibilityEnabled()
+          .timeout(const Duration(seconds: 3));
+    } catch (error) {
+      accessibilityOn = false;
+      _log('Accessibility status unavailable during refresh: $error');
+    }
 
     if (!_disposed) {
       notifyListeners();
