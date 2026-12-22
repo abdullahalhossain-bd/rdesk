@@ -66,6 +66,14 @@ bool isValidCapabilities(Object? value, {bool requireVideo = false}) {
   return true;
 }
 
+/// Unattended access must never bypass Android's fresh MediaProjection consent.
+/// Keep this list aligned with the signaling Worker.
+bool isValidUnattendedCapabilities(Object? value) {
+  if (!isValidCapabilities(value)) return false;
+  final caps = (value as List).cast<String>();
+  return !caps.contains('view') && !caps.contains('control');
+}
+
 /// Allows an unpaired one-time session, but never accepts a changed key
 /// for a device whose public key has already been pinned by permanent pairing.
 bool isPinnedPeerKeyAllowed({
