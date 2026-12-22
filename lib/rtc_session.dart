@@ -40,6 +40,7 @@ typedef EndedCb = void Function(String reason);
 abstract class RtcSession {
   static const int _maxQueuedMessages = 512;
   static const int _maxPendingIceCandidates = 256;
+
   RtcSession(this.sig, this.identity, this.sessionId, this.peerPub, this.caps,
       this.onEnded) {
     // Subscribe synchronously so no signaling message is missed while async setup runs.
@@ -356,13 +357,22 @@ class HostSession extends RtcSession {
         if (ch.label == 'ctl') {
           ctl = ch;
           ch.onMessage = _onCtl;
+          ch.onDataChannelState = (state) {
+            if (state == RTCDataChannelState.RTCDataChannelOpen &&
+                caps.contains('location') &&
+                !locationSharing.value) {
+              unawaited(startLocationSharing().catchError((error) {
+                debugPrint('RDesk live location startup failed: $error');
+              }));
+            }
+          };
         } else if (ch.label == 'file') {
           files = FileTransfer(ch, allowed: caps.contains('files'));
         }
       };
       _rateTimer =
           Timer.periodic(const Duration(seconds: 1), (_) => _msgCount = 0);
-      // Every requested video source must start; partial dual-source sessions are not reported as ready.
+      // Independent captures: camera failure does not interrupt screen control.
       if (caps.contains('view')) {
         final granted = await Helper.requestCapturePermission();
         if (ended) return;
@@ -401,8 +411,7 @@ class HostSession extends RtcSession {
             throw StateError(
                 'Camera permission is no longer granted. Re-enable it in Android Settings; RDesk will not ask again during a session.');
           }
-          // Android 14+ requires camera use from a declared camera foreground
-          // service type when the capture continues while the app is backgrounded.
+          // Arm the camera foreground service while Android permits while-in-use access.
           await Native.setCameraSharing(true);
           final cameraCapture = await navigator.mediaDevices.getUserMedia({
             'audio': false,
@@ -447,31 +456,15 @@ class HostSession extends RtcSession {
           }
         } catch (e, st) {
           debugPrint('RDesk camera startup failed: $e\\n$st');
-          for (final track in _cameraStream?.getTracks() ??
-              _cameraCapture?.getTracks() ??
-              <MediaStreamTrack>[]) {
-            try {
-              await track.stop();
-            } catch (_) {}
-          }
-          try {
-            await _cameraStream?.dispose();
-          } catch (_) {}
-          try {
-            await _cameraCapture?.dispose();
-          } catch (_) {}
-          _cameraStream = null;
-          _cameraCapture = null;
           try {
             await Native.setCameraSharing(false);
           } catch (_) {}
           cameraReady.value = false;
           final trace = st.toString();
           onDiagnostic?.call(
-            'Camera capture startup failed: $e\\n${trace.length > 3000 ? trace.substring(0, 3000) : trace}',
+            'Camera capture startup failed: $e\n${trace.length > 3000 ? trace.substring(0, 3000) : trace}',
           );
-          // Camera is optional when another approved capability (such as screen)
-          // is already available. Do not tear down a working screen session.
+          if (!screenReady.value) rethrow;
         }
       }
       if (!screenReady.value &&
@@ -479,7 +472,7 @@ class HostSession extends RtcSession {
           !caps.contains('location') &&
           !caps.contains('audio') &&
           !caps.contains('files')) {
-        throw StateError('No requested session capability could be started');
+        throw StateError('No requested video source could be started');
       }
       if (_controlOn) {
         if (!await Native.accessibilityEnabled())
@@ -498,12 +491,9 @@ class HostSession extends RtcSession {
     } catch (e, st) {
       debugPrint('RDesk capture startup failed: $e\\n$st');
       if (!_ready.isCompleted) _ready.complete();
-      final failureReason = !screenReady.value && caps.contains('view')
-          ? 'screen_capture_denied_or_unavailable'
-          : !cameraReady.value && caps.contains('camera')
-              ? 'camera_capture_denied_or_unavailable'
-              : 'session_start_failed';
-      await end(failureReason);
+      await end(caps.contains('view')
+          ? 'capture_denied'
+          : 'camera_permission_denied_or_unavailable');
     }
   }
 
@@ -665,21 +655,10 @@ class ViewerSession extends RtcSession {
   MediaStream? _remoteStream;
   Timer? _connectTimeout;
   Timer? _videoTimeout;
-  int _receivedVideoTrackCount = 0;
   final hasVideoTrack = ValueNotifier<bool>(false);
   final hasScreenTrack = ValueNotifier<bool>(false);
   final hasCameraTrack = ValueNotifier<bool>(false);
   final remoteLocation = ValueNotifier<LiveLocation?>(null);
-
-  bool get _hasAllExpectedVideoTracks {
-    final expectsScreen = caps.contains('view');
-    final expectsCamera = caps.contains('camera');
-    if (!expectsScreen && !expectsCamera) return true;
-    // Camera and screen are independent optional video sources. A failed camera
-    // must not terminate a healthy screen session (and vice versa).
-    return (expectsScreen && hasScreenTrack.value) ||
-        (expectsCamera && hasCameraTrack.value);
-  }
 
   Future<void> start(Json? turn) async {
     try {
@@ -689,16 +668,12 @@ class ViewerSession extends RtcSession {
       connected.addListener(() {
         if (connected.value) {
           _connectTimeout?.cancel();
-          if ((caps.contains('view') || caps.contains('camera')) &&
-              !_hasAllExpectedVideoTracks) {
+          if (caps.contains('view') || caps.contains('camera')) {
             _videoTimeout ??= Timer(const Duration(seconds: 25), () {
-              final hasNonVideoCapability =
-                  caps.any((cap) => const ['files', 'audio', 'location'].contains(cap));
-              if (!_hasAllExpectedVideoTracks &&
-                  !hasNonVideoCapability &&
-                  !ended) {
-                end('video_track_timeout');
-              }
+              final gotExpected =
+                  (caps.contains('view') && hasScreenTrack.value) ||
+                      (caps.contains('camera') && hasCameraTrack.value);
+              if (!gotExpected && !ended) end('video_track_timeout');
             });
           }
         }
@@ -718,15 +693,8 @@ class ViewerSession extends RtcSession {
         // Android WebRTC may omit or rewrite the MediaStream id on a
         // camera-only session. In that case route the sole video track to the
         // camera renderer instead of leaving the camera stage waiting forever.
-        final streamId = stream?.id ?? '';
-        final isCamera = streamId == 'rdesk-camera'
-            ? true
-            : streamId == 'rdesk-screen'
-                ? false
-                : (!caps.contains('view') && caps.contains('camera')) ||
-                    (caps.contains('view') && caps.contains('camera') &&
-                        _receivedVideoTrackCount > 0);
-        _receivedVideoTrackCount++;
+        final isCamera = stream?.id == 'rdesk-camera' ||
+            (!caps.contains('view') && caps.contains('camera'));
         final target = isCamera ? cameraRenderer : renderer;
         if (stream != null) {
           target.srcObject = stream;
@@ -749,7 +717,7 @@ class ViewerSession extends RtcSession {
           };
         }
         hasVideoTrack.value = hasScreenTrack.value || hasCameraTrack.value;
-        if (_hasAllExpectedVideoTracks) _videoTimeout?.cancel();
+        _videoTimeout?.cancel();
       };
       ctl = await pc!
           .createDataChannel('ctl', RTCDataChannelInit()..ordered = true);
