@@ -1,9 +1,24 @@
+import org.gradle.api.GradleException
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val releaseStoreFile = providers.gradleProperty("RDESK_UPLOAD_STORE_FILE")
+    .orElse(providers.environmentVariable("RDESK_UPLOAD_STORE_FILE"))
+    .orNull
+val releaseStorePassword = providers.gradleProperty("RDESK_UPLOAD_STORE_PASSWORD")
+    .orElse(providers.environmentVariable("RDESK_UPLOAD_STORE_PASSWORD"))
+    .orNull
+val releaseKeyAlias = providers.gradleProperty("RDESK_UPLOAD_KEY_ALIAS")
+    .orElse(providers.environmentVariable("RDESK_UPLOAD_KEY_ALIAS"))
+    .orNull
+val releaseKeyPassword = providers.gradleProperty("RDESK_UPLOAD_KEY_PASSWORD")
+    .orElse(providers.environmentVariable("RDESK_UPLOAD_KEY_PASSWORD"))
+    .orNull
 
 android {
     namespace = "com.rdesk.rdesk_app"
@@ -30,11 +45,21 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            if (!releaseStoreFile.isNullOrBlank()) {
+                storeFile = file(releaseStoreFile)
+            }
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Never publish an APK signed with the publicly shared debug key.
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }
@@ -47,4 +72,28 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+tasks.register("verifyReleaseSigning") {
+    doLast {
+        val missing = listOf(
+            "RDESK_UPLOAD_STORE_FILE" to releaseStoreFile,
+            "RDESK_UPLOAD_STORE_PASSWORD" to releaseStorePassword,
+            "RDESK_UPLOAD_KEY_ALIAS" to releaseKeyAlias,
+            "RDESK_UPLOAD_KEY_PASSWORD" to releaseKeyPassword,
+        ).filter { it.second.isNullOrBlank() }.map { it.first }
+
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "Release signing is not configured. Set these Gradle properties or environment variables: ${missing.joinToString()}. Do not use the debug signing key for production."
+            )
+        }
+        val keystore = file(releaseStoreFile!!)
+        if (!keystore.isFile) {
+            throw GradleException("Release keystore does not exist: ${keystore.absolutePath}")
+        }
+    }
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn("verifyReleaseSigning")
 }
