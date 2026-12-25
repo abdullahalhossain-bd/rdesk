@@ -3,11 +3,14 @@ import 'package:rdesk_app/protocol.dart';
 
 void main() {
   test('unattended capability checks reject any scope expansion', () {
-    expect(isCapabilitySubset(['view', 'control'], ['view', 'control', 'files']), isTrue);
+    expect(
+        isCapabilitySubset(['view', 'control'], ['view', 'control', 'files']),
+        isTrue);
     expect(isCapabilitySubset(['view', 'files'], ['view', 'control']), isFalse);
   });
 
-  test('trust grant signature message sorts capabilities deterministically', () {
+  test('trust grant signature message sorts capabilities deterministically',
+      () {
     final a = trustGrantMessage('123456789', 'hostPub', '987654321', 'peerPub',
         ['control', 'view', 'camera']);
     final b = trustGrantMessage('123456789', 'hostPub', '987654321', 'peerPub',

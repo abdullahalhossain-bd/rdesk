@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../protocol.dart';
 import 'rdesk_ui.dart';
+import 'viewer.dart';
 
 class ActiveSessionPage extends StatelessWidget {
   const ActiveSessionPage({super.key, required this.state});
@@ -18,25 +19,76 @@ class ActiveSessionPage extends StatelessWidget {
           final colors = Theme.of(context).colorScheme;
 
           if (session == null) {
+            final recents = state.recents;
             return ListView(
               padding: const EdgeInsets.fromLTRB(18, 18, 18, 30),
               children: [
-                const RDeskPageBody(
+                RDeskPageBody(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      RDeskPageHeader(
+                      const RDeskPageHeader(
                         eyebrow: 'LIVE WORKSPACE',
                         title: 'Active session',
                         subtitle:
                             'Connection health, sharing controls and transfer status.',
                       ),
-                      RDeskEmptyState(
+                      const RDeskEmptyState(
                         icon: Icons.link_off_rounded,
                         title: 'No active session',
                         message:
                             'When a remote session starts, its connection, camera, location, voice and file controls will appear here.',
                       ),
+                      if (recents.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        RDeskPanel(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              RDeskSectionTitle(
+                                  'Recent sessions (${recents.length})'),
+                              for (var i = 0; i < recents.length; i++) ...[
+                                if (i > 0) const Divider(height: 16),
+                                Builder(
+                                  builder: (context) {
+                                    final r = recents[i];
+                                    final when = TimeOfDay.fromDateTime(
+                                      DateTime.fromMillisecondsSinceEpoch(r.ts),
+                                    ).format(context);
+                                    final capsText = r.caps.isEmpty
+                                        ? 'No permissions'
+                                        : r.caps.map(capLabel).join(', ');
+                                    return ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: CircleAvatar(
+                                        child: Icon(
+                                          r.role == 'host'
+                                              ? Icons.screen_share_outlined
+                                              : Icons.cast_connected_rounded,
+                                        ),
+                                      ),
+                                      title: Text(
+                                        state.deviceDisplayNameById(r.id),
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w700),
+                                      ),
+                                      subtitle: Text(
+                                        '${formatId(r.id)} · ${r.role} · $when\n'
+                                        '$capsText · ${r.reason}',
+                                        style: TextStyle(
+                                          color: colors.onSurfaceVariant,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      isThreeLine: true,
+                                    );
+                                  },
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -124,10 +176,12 @@ class ActiveSessionPage extends StatelessWidget {
                             children: [
                               for (final cap in session.caps)
                                 RDeskStatusBadge(
-                                  label: cap.toUpperCase(),
-                                  color: cap == 'camera'
-                                      ? RDeskTokens.warning
-                                      : colors.primary,
+                                  label: capLabel(cap),
+                                  color: switch (cap) {
+                                    'view' => RDeskTokens.watch,
+                                    'control' => RDeskTokens.control,
+                                    _ => colors.primary,
+                                  },
                                   icon: _capIcon(cap),
                                 ),
                             ],
@@ -372,7 +426,25 @@ class ActiveSessionPage extends StatelessWidget {
                                     color: colors.onSurfaceVariant,
                                     height: 1.5),
                           ),
-                          const SizedBox(height: 13),
+                          if (viewer != null) ...[
+                            const SizedBox(height: 13),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => ViewerScreen(
+                                      session: viewer,
+                                      peerId: state.viewerPeerId ?? '',
+                                    ),
+                                  ),
+                                ),
+                                icon: const Icon(Icons.open_in_full_rounded),
+                                label: const Text('Return to live stream'),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
                           SizedBox(
                             width: double.infinity,
                             child: FilledButton.icon(

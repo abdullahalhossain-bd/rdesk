@@ -7,16 +7,23 @@ class Native {
   static const _ch = MethodChannel('rdesk/native');
   static const _location = EventChannel('rdesk/location');
 
+  static Future<Map<String, dynamic>?> getLastLocation() async {
+    if (!_ok) return null;
+    final value = await _ch.invokeMethod<Object?>('getLastLocation');
+    if (value is! Map) return null;
+    return Map<String, dynamic>.from(value);
+  }
+
   static Stream<Map<String, dynamic>> get locationUpdates => _location
       .receiveBroadcastStream()
       .where((event) => event is Map)
       .map((event) => Map<String, dynamic>.from(event as Map));
 
   static Future<bool> requestTrustedPermissions(
-      List<String> caps, {
-      bool forUnattendedSetup = false,
-      bool requestNotificationPermission = false,
-    }) async {
+    List<String> caps, {
+    bool forUnattendedSetup = false,
+    bool requestNotificationPermission = false,
+  }) async {
     if (!_ok) return true;
     return await _ch.invokeMethod<bool>('requestTrustedPermissions', {
           'camera': caps.contains('camera'),
@@ -57,7 +64,8 @@ class Native {
   /// Keeps the location foreground-service type armed for a saved trusted
   /// grant. Enabling this must happen while Android permits foreground startup.
   static Future<void> setLocationPrepared(bool enabled) async {
-    if (_ok) await _ch.invokeMethod('setLocationPrepared', {'enabled': enabled});
+    if (_ok)
+      await _ch.invokeMethod('setLocationPrepared', {'enabled': enabled});
   }
 
   /// Verifies the location runtime permission and prepares location standby.

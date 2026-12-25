@@ -1,16 +1,17 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show FontFeature;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:flutter/services.dart' show Clipboard, HapticFeedback;
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../protocol.dart';
 import '../live_location.dart';
 import '../rtc_session.dart';
+import 'location_map.dart';
+import 'mic_button.dart';
 import 'rdesk_ui.dart';
 
 /// Viewer workspace: remote screen (primary), optional floating camera window,
@@ -140,17 +141,6 @@ class _ViewerScreenState extends State<ViewerScreen> {
     );
   }
 
-  Future<void> _toggleVoice(bool enabled) async {
-    try {
-      await _s.setVoiceEnabled(enabled);
-    } catch (error) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Microphone unavailable: $error')),
-        );
-    }
-  }
-
   void _sendPoint(String kind, Offset local, Size box) {
     final n = _norm(local, box);
     if (n == null) return;
@@ -182,6 +172,26 @@ class _ViewerScreenState extends State<ViewerScreen> {
   void _nav(String action) {
     HapticFeedback.selectionClick();
     _s.sendInput({'k': 'nav', 'a': action});
+  }
+
+  Future<void> _sendClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text ?? '';
+    if (!mounted) return;
+    if (text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Clipboard is empty.')),
+      );
+      return;
+    }
+    final ok = _s.sendClipboard(text);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(ok
+            ? 'Clipboard sent to remote device.'
+            : 'Could not send clipboard right now.'),
+      ),
+    );
   }
 
   /// Asks for confirmation before ending the session, so a stray tap or back
@@ -226,26 +236,20 @@ class _ViewerScreenState extends State<ViewerScreen> {
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width < _Ui.compactWidth;
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _confirmEnd(popAfter: true);
-      },
-      child: Scaffold(
-        backgroundColor: _Ui.background,
-        body: SafeArea(
-          child: Column(
-            children: [
-              _topBar(compact),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
-                  child: _videoStage(),
-                ),
+    return Scaffold(
+      backgroundColor: _Ui.background,
+      body: SafeArea(
+        child: Column(
+          children: [
+            _topBar(compact),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+                child: _videoStage(),
               ),
-              _dock(compact),
-            ],
-          ),
+            ),
+            _dock(compact),
+          ],
         ),
       ),
     );
@@ -296,19 +300,72 @@ class _ViewerScreenState extends State<ViewerScreen> {
                 );
               },
             ),
+          ValueListenableBuilder<String>(
+            valueListenable: s.streamPreset,
+            builder: (_, preset, __) {
+              final label = switch (preset) {
+                'low' => 'Low',
+                'high' => 'HD',
+                _ => 'Bal',
+              };
+              return PopupMenuButton<String>(
+                tooltip: 'Stream quality',
+                initialValue: preset,
+                onSelected: (mode) {
+                  HapticFeedback.selectionClick();
+                  s.setStreamQuality(mode);
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'low',
+                    child: Text('Low · 15 fps (Data saver)'),
+                  ),
+                  PopupMenuItem(
+                    value: 'balanced',
+                    child: Text('Balanced · 24 fps'),
+                  ),
+                  PopupMenuItem(
+                    value: 'high',
+                    child: Text('HD · 30 fps (Fast Wi-Fi)'),
+                  ),
+                ],
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _Ui.surface,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: _Ui.stroke),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.tune_rounded,
+                          size: 15, color: _Ui.accent),
+                      const SizedBox(width: 4),
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          color: _Ui.text,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(width: 6),
           if (compact &&
-              (s.caps.contains('view') ||
-                  s.caps.contains('control') ||
-                  s.caps.contains('files') ||
-                  s.caps.contains('audio') ||
-                  s.caps.contains('location')))
+              (s.caps.contains('files') || s.caps.contains('location')))
             PopupMenuButton<String>(
               tooltip: 'Session tools',
               onSelected: (action) {
                 switch (action) {
-                  case 'voice':
-                    _toggleVoice(!_s.voiceEnabled.value);
-                    break;
                   case 'location':
                     _showLiveLocation();
                     break;
@@ -318,21 +375,6 @@ class _ViewerScreenState extends State<ViewerScreen> {
                 }
               },
               itemBuilder: (context) => [
-                if (s.caps.contains('audio'))
-                  PopupMenuItem(
-                    value: 'voice',
-                    child: Row(children: [
-                      Icon(
-                          s.voiceEnabled.value
-                              ? Icons.mic_off_rounded
-                              : Icons.mic_rounded,
-                          size: 19),
-                      const SizedBox(width: 10),
-                      Text(s.voiceEnabled.value
-                          ? 'Mute microphone'
-                          : 'Enable microphone'),
-                    ]),
-                  ),
                 if (s.caps.contains('location'))
                   const PopupMenuItem(
                     value: 'location',
@@ -355,19 +397,6 @@ class _ViewerScreenState extends State<ViewerScreen> {
               icon: const Icon(Icons.more_horiz_rounded, color: _Ui.muted),
             )
           else ...[
-            if (s.caps.contains('audio'))
-              ValueListenableBuilder<bool>(
-                valueListenable: s.voiceEnabled,
-                builder: (_, enabled, __) => IconButton(
-                  tooltip:
-                      enabled ? 'Turn microphone off' : 'Enable microphone',
-                  onPressed: () => _toggleVoice(!enabled),
-                  icon: Icon(
-                      enabled ? Icons.mic_rounded : Icons.mic_off_rounded,
-                      color: enabled ? _Ui.accent : _Ui.muted,
-                      size: 21),
-                ),
-              ),
             if (s.caps.contains('location'))
               IconButton(
                 tooltip: 'View live location',
@@ -440,9 +469,12 @@ class _ViewerScreenState extends State<ViewerScreen> {
               color: _Ui.stage,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: controllable
-                    ? _Ui.accent.withValues(alpha: .38)
-                    : _Ui.stroke,
+                color: _cameraMode
+                    ? _Ui.stroke
+                    : controllable
+                        ? RDeskTokens.control
+                        : RDeskTokens.watch,
+                width: _cameraMode ? 1 : 2,
               ),
             ),
             child: Stack(
@@ -553,10 +585,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
     );
   }
 
-  /// Bottom dock. Hidden in view-only mode so the screen gets the space.
+  /// Bottom dock: the microphone on every interface, then the mode's tools.
+  /// Kept below the video so it never covers the remote screen.
   Widget _dock(bool compact) {
-    final s = _s;
-    if (!_cameraMode && !s.canControl) return const SizedBox.shrink();
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
@@ -564,7 +595,29 @@ class _ViewerScreenState extends State<ViewerScreen> {
         color: _Ui.surface,
         border: Border(top: BorderSide(color: _Ui.stroke)),
       ),
-      child: _cameraMode ? _cameraDock() : _controlDock(compact),
+      child: MediaQuery.orientationOf(context) == Orientation.landscape
+          ? Row(children: [
+              MicButton(session: _s),
+              const SizedBox(width: 12),
+              Expanded(child: _modeTools(true)),
+            ])
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                MicButton(session: _s),
+                const SizedBox(height: 8),
+                _modeTools(compact),
+              ],
+            ),
+    );
+  }
+
+  Widget _modeTools(bool compact) {
+    if (_cameraMode) return _cameraDock();
+    if (_s.canControl) return _controlDock(compact);
+    return const Text(
+      'Watching only. Your touches are not sent.',
+      style: TextStyle(color: RDeskTokens.watch, fontSize: 12),
     );
   }
 
@@ -575,6 +628,13 @@ class _ViewerScreenState extends State<ViewerScreen> {
             label: 'Keyboard',
             compact: compact,
             onPressed: _typeText,
+          ),
+          const SizedBox(width: 6),
+          _PillButton(
+            icon: Icons.content_paste_go_rounded,
+            label: 'Paste',
+            compact: compact,
+            onPressed: _sendClipboard,
           ),
           const Spacer(),
           _PillButton(
@@ -699,10 +759,10 @@ class _ModeLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, label, color) = camera
-        ? (Icons.videocam_outlined, 'Remote camera', _Ui.muted)
+        ? (Icons.videocam_outlined, 'Camera', RDeskTokens.accent)
         : controlling
-            ? (Icons.touch_app_rounded, 'Remote control', _Ui.accent)
-            : (Icons.visibility_outlined, 'View only', _Ui.muted);
+            ? (Icons.touch_app_rounded, 'Screen Control', RDeskTokens.control)
+            : (Icons.visibility_outlined, 'Screen Watch', RDeskTokens.watch);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1202,7 +1262,7 @@ class _LiveLocationDialog extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _LiveLocationMap(location: fix),
+                    LiveLocationMap(location: fix),
                     const SizedBox(height: 10),
                     Text(
                         fix.lastKnown
@@ -1228,90 +1288,4 @@ class _LiveLocationDialog extends StatelessWidget {
               child: const Text('Close'))
         ],
       );
-}
-
-class _LiveLocationMap extends StatelessWidget {
-  const _LiveLocationMap({required this.location});
-  final LiveLocation location;
-
-  @override
-  Widget build(BuildContext context) {
-    const zoom = 15, tileSize = 256.0;
-    final scale = math.pow(2.0, zoom).toDouble();
-    final lat = location.latitude.clamp(-85.05112878, 85.05112878).toDouble() *
-        math.pi /
-        180;
-    final longitude =
-        location.longitude.clamp(-179.999999, 179.999999).toDouble();
-    final worldX = (longitude + 180) / 360 * scale;
-    final worldY =
-        (1 - math.log(math.tan(lat) + 1 / math.cos(lat)) / math.pi) / 2 * scale;
-    final tileX = worldX.floor(), tileY = worldY.floor();
-    final px = (worldX - tileX) * tileSize, py = (worldY - tileY) * tileSize;
-    final centerX = tileSize + px, centerY = tileSize + py;
-    return SizedBox(
-      height: 250,
-      width: double.infinity,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: LayoutBuilder(builder: (context, _) {
-          final dx = 384 - centerX;
-          final dy = 384 - centerY;
-          return Stack(children: [
-            Positioned.fill(child: ColoredBox(color: Colors.black12)),
-            Center(
-              child: Transform.translate(
-                offset: Offset(dx, dy),
-                child: SizedBox(
-                  width: 768,
-                  height: 768,
-                  child: Stack(children: [
-                    for (var x = -1; x <= 1; x++)
-                      for (var y = -1; y <= 1; y++)
-                        Positioned(
-                          left: (x + 1) * tileSize,
-                          top: (y + 1) * tileSize,
-                          width: tileSize,
-                          height: tileSize,
-                          child: Image.network(
-                            'https://tile.openstreetmap.org/$zoom/${((tileX + x) % scale.toInt() + scale.toInt()) % scale.toInt()}/${(tileY + y).clamp(0, scale.toInt() - 1)}.png',
-                            fit: BoxFit.cover,
-                            headers: const {
-                              'User-Agent':
-                                  'RDesk/0.1.0 (+https://github.com/abdullahalhossain-bd/rdesk)'
-                            },
-                            errorBuilder: (_, __, ___) =>
-                                const ColoredBox(color: Color(0xFFE8E5DD)),
-                          ),
-                        ),
-                  ]),
-                ),
-              ),
-            ),
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.only(bottom: 18),
-                child:
-                    Icon(Icons.location_on, color: Color(0xFFD84343), size: 38),
-              ),
-            ),
-            const Positioned(
-              right: 6,
-              bottom: 5,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                    color: Colors.white70,
-                    borderRadius: BorderRadius.all(Radius.circular(4))),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                  child: Text('© OpenStreetMap contributors',
-                      style: TextStyle(color: Colors.black87, fontSize: 9)),
-                ),
-              ),
-            ),
-          ]);
-        }),
-      ),
-    );
-  }
 }

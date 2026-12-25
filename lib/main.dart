@@ -3,12 +3,15 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'app_state.dart';
+import 'app_update_gate.dart';
 import 'protocol.dart';
+import 'push_service.dart';
 import 'ui/files.dart';
 import 'ui/home.dart';
 import 'ui/active_session.dart';
 import 'ui/devices.dart';
 import 'ui/more.dart';
+import 'ui/onboarding.dart';
 import 'ui/rdesk_ui.dart';
 
 ThemeData _rdeskTheme(Brightness brightness) {
@@ -212,6 +215,7 @@ Future<void> main() async {
   AppState? state;
   await runZonedGuarded<Future<void>>(() async {
     WidgetsFlutterBinding.ensureInitialized();
+    PushService.registerBackgroundHandler();
     state = AppState();
     final appState = state!;
 
@@ -230,25 +234,7 @@ Future<void> main() async {
       return true;
     };
 
-    Object? startupError;
-    try {
-      await appState.init().timeout(const Duration(seconds: 60));
-    } catch (error, stack) {
-      startupError = error;
-      unawaited(appState.recordCrash(
-        error,
-        stack,
-        source: 'Startup initialization',
-      ));
-    }
-    runApp(startupError == null
-        ? RdeskApp(state: appState)
-        : RDeskStartupFailure(error: startupError.toString()));
-    if (startupError == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        unawaited(appState.requestInitialPermissionsOnce());
-      });
-    }
+    runApp(RDeskBoot(state: appState));
   }, (error, stack) {
     final current = state;
     if (current != null) {
@@ -256,6 +242,165 @@ Future<void> main() async {
           current.recordCrash(error, stack, source: 'Uncaught async zone'));
     }
   });
+}
+
+class RDeskBoot extends StatefulWidget {
+  const RDeskBoot({super.key, required this.state});
+
+  final AppState state;
+
+  @override
+  State<RDeskBoot> createState() => _RDeskBootState();
+}
+
+class _RDeskBootState extends State<RDeskBoot> with WidgetsBindingObserver {
+  Object? _startupError;
+  AppUpdateInfo? _blockedUpdate;
+  bool _checkingUpdate = false;
+  bool _initialized = false;
+  bool _showTutorial = false;
+  bool _permissionsQueued = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_initialize());
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_checkVersionGate());
+    }
+  }
+
+  Future<bool> _checkVersionGate() async {
+    if (_checkingUpdate) return _blockedUpdate != null;
+    if (mounted) {
+      setState(() => _checkingUpdate = true);
+    }
+    try {
+      final info = await AppUpdateGate.check();
+      if (!mounted) return false;
+      if (info != null && info.isBlocked) {
+        setState(() {
+          _blockedUpdate = info;
+          _checkingUpdate = false;
+        });
+        unawaited(widget.state.disconnect());
+        return true;
+      }
+      setState(() {
+        _blockedUpdate = null;
+        _checkingUpdate = false;
+      });
+      return false;
+    } catch (_) {
+      if (mounted) setState(() => _checkingUpdate = false);
+      return false;
+    }
+  }
+
+  void _queueInitialPermissions() {
+    if (_permissionsQueued) return;
+    _permissionsQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(
+        Future<void>.delayed(const Duration(milliseconds: 500)).then(
+          (_) => widget.state.requestInitialPermissionsOnce(),
+        ),
+      );
+    });
+  }
+
+  Future<void> _initialize() async {
+    try {
+      final results = await Future.wait<dynamic>([
+        AppUpdateGate.check(),
+        Future<void>.delayed(const Duration(milliseconds: 650)),
+      ]);
+      if (!mounted) return;
+      final updateInfo = results[0] as AppUpdateInfo?;
+      if (updateInfo != null && updateInfo.isBlocked) {
+        setState(() => _blockedUpdate = updateInfo);
+        return;
+      }
+      await widget.state.init().timeout(const Duration(seconds: 60));
+      if (!mounted) return;
+      final needsTutorial = !widget.state.onboardingDone;
+      setState(() {
+        _initialized = true;
+        _showTutorial = needsTutorial;
+      });
+      if (!needsTutorial) {
+        _queueInitialPermissions();
+      }
+    } catch (error, stack) {
+      unawaited(widget.state.recordCrash(
+        error,
+        stack,
+        source: 'Startup initialization',
+      ));
+      if (!mounted) return;
+      setState(() => _startupError = error);
+    }
+  }
+
+  void _finishTutorial() {
+    unawaited(widget.state.completeOnboarding());
+    if (!mounted) return;
+    setState(() => _showTutorial = false);
+    _queueInitialPermissions();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_blockedUpdate != null) {
+      final theme = _rdeskTheme(Brightness.dark);
+      return MaterialApp(
+        title: 'RDesk',
+        theme: theme,
+        darkTheme: theme,
+        themeMode: ThemeMode.dark,
+        home: RDeskForceUpdateScreen(
+          info: _blockedUpdate!,
+          checking: _checkingUpdate,
+          onRetry: () async {
+            final stillBlocked = await _checkVersionGate();
+            if (!stillBlocked && !_initialized && mounted) {
+              unawaited(_initialize());
+            }
+          },
+        ),
+      );
+    }
+    if (_startupError != null) {
+      return RDeskStartupFailure(error: _startupError.toString());
+    }
+    if (_initialized && !_showTutorial) {
+      return RdeskApp(state: widget.state);
+    }
+
+    final theme = _rdeskTheme(Brightness.dark);
+    return MaterialApp(
+      title: 'RDesk',
+      theme: theme,
+      darkTheme: theme,
+      themeMode: ThemeMode.dark,
+      home: _initialized
+          ? RDeskTutorialPage(onFinish: _finishTutorial)
+          : const RDeskSplashScreen(),
+    );
+  }
 }
 
 class RDeskStartupFailure extends StatelessWidget {
@@ -326,15 +471,30 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> with WidgetsBindingObserver {
   int _i = 0;
+  String? _lastNotice;
+  StreamSubscription<String>? _noticeSubscription;
+
+  void _showNotice(String n) {
+    if (!mounted) return;
+    if (n == _lastNotice) return;
+    _lastNotice = n;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(n),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.state.notices.listen((n) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(n)));
-    });
+    _noticeSubscription = widget.state.notices.listen(_showNotice);
   }
 
   @override
@@ -345,6 +505,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _noticeSubscription?.cancel();
     super.dispose();
   }
 
@@ -496,60 +657,11 @@ class Overlays extends StatelessWidget {
         listenable: state,
         builder: (_, __) {
           final r = state.incoming, p = state.pairPrompt;
-          final activePeer = state.activeUnattendedPeer;
-          if (r == null && p == null && activePeer == null) {
+          if (r == null && p == null) {
             return const SizedBox.shrink();
           }
           return Stack(
             children: [
-              if (activePeer != null)
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: SafeArea(
-                    bottom: false,
-                    child: Material(
-                      color: Theme.of(context).colorScheme.errorContainer,
-                      elevation: 8,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 8),
-                        child: Row(
-                          children: [
-                            Icon(Icons.warning_amber_rounded,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onErrorContainer),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'UNATTENDED ACCESS ACTIVE · ${formatId(activePeer.id)}',
-                                style: TextStyle(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onErrorContainer,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: state.stopUnattendedAccess,
-                              child: Text('STOP ACCESS',
-                                  style: TextStyle(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onErrorContainer,
-                                    fontWeight: FontWeight.w900,
-                                  )),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
               if (r != null || p != null)
                 Positioned.fill(
                   child: Material(
@@ -615,20 +727,22 @@ class _IncomingCardState extends State<IncomingCard> {
   late bool _rememberCamera =
       widget.state.hasCameraConsent(widget.req.fromId, widget.req.fromPub);
   static const _label = {
-    'view': 'See my screen',
-    'control': 'Control my device',
+    'view': 'Screen Watch: see my screen',
+    'control': 'Screen Control: touch my phone',
     'files': 'Transfer files',
-    'clipboard': 'Share clipboard',
-    'camera': 'Live camera view (can run alongside screen sharing)',
+    'camera': 'Live camera',
+    'location': 'My live location',
+    'audio': 'Two-way voice',
   };
 
   @override
   Widget build(BuildContext context) {
     final r = widget.req;
-    return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    return SingleChildScrollView(
+        child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
           Text('Incoming connection',
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
@@ -662,8 +776,11 @@ class _IncomingCardState extends State<IncomingCard> {
               onChanged: (v) => setState(() {
                 if (v == true) {
                   _caps.add(c);
+                  // Control cannot run without the screen picture.
+                  if (c == 'control') _caps.add('view');
                 } else {
                   _caps.remove(c);
+                  if (c == 'view') _caps.remove('control');
                 }
               }),
             ),
@@ -689,6 +806,6 @@ class _IncomingCardState extends State<IncomingCard> {
                         rememberCamera: _rememberCamera),
                 child: const Text('Accept')),
           ]),
-        ]);
+        ]));
   }
 }

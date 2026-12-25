@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "967634057863",
+    "firebase_url": "https://jetwallet-d79cd-default-rtdb.firebaseio.com",
+    "project_id": "jetwallet-d79cd",
+    "storage_bucket": "jetwallet-d79cd.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:967634057863:android:202868b47324e1dea8d622",
+        "android_client_info": {
+          "package_name": "com.rdesk.rdesk_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCf2buoQ9nuwQjBWPF6TQgMuTpbzsyqFP0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

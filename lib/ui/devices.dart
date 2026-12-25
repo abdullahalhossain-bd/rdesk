@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../protocol.dart';
+import 'device_details.dart';
 import 'rdesk_ui.dart';
 
 class DevicesPage extends StatefulWidget {
@@ -24,176 +25,21 @@ class _DevicesPageState extends State<DevicesPage> {
     super.dispose();
   }
 
-  Future<void> _remove(BuildContext context, Peer peer) async {
-    final remove = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Remove trusted device?'),
-        content: Text(
-            'Remove ${formatId(peer.id)} from this device’s trusted list? Future connections will still need approval.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Remove device')),
-        ],
-      ),
-    );
-    if (remove == true) await widget.state.removePaired(peer);
-  }
-
-  Future<void> _manageUnattended(
-      BuildContext context, AppState state, Peer peer) async {
-    final existing = state.trustedDeviceFor(peer.id, peer.pub);
-    if (existing != null) {
-      final revoke = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Revoke unattended access?'),
-          content: Text(
-              'Stop future automatic access for ${existing.name}? Any active session with this device will also be ended.'),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Keep access')),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.error),
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Revoke access'),
-            ),
-          ],
-        ),
-      );
-      if (revoke == true) await state.revokeUnattended(peer);
-      return;
-    }
-
-    final name = TextEditingController(text: 'Device ${formatId(peer.id)}');
-    final selected = <String>{};
-    const labels = {
-      'camera': 'Camera',
-      'location': 'Live location',
-      'audio': 'Voice communication',
-      'files': 'File transfer',
-    };
-    final result = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Enable unattended access'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                    'Grant only these capabilities without a new approval prompt. Android requires fresh system approval for every screen capture, so screen sharing and remote control are not available as unattended permissions.'),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: name,
-                  maxLength: 32,
-                  decoration: const InputDecoration(
-                      labelText: 'Device name', counterText: ''),
-                ),
-                const SizedBox(height: 8),
-                for (final entry in labels.entries)
-                  CheckboxListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(entry.value),
-                    value: selected.contains(entry.key),
-                    onChanged: (value) => setDialogState(() {
-                      if (value == true) {
-                        selected.add(entry.key);
-                        if (entry.key == 'control') selected.add('view');
-                      } else {
-                        selected.remove(entry.key);
-                        if (entry.key == 'view') selected.remove('control');
-                      }
-                    }),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel')),
-            FilledButton(
-              onPressed: isValidUnattendedCapabilities(selected.toList())
-                  ? () => Navigator.pop(context, {
-                        'name': name.text.trim(),
-                        'caps': selected.toList(),
-                      })
-                  : null,
-              child: const Text('Confirm and trust'),
-            ),
-          ],
-        ),
-      ),
-    );
-    final deviceName = name.text.trim();
-    name.dispose();
-    if (result != null) {
-      await state.grantUnattended(
-        peer,
-        List<String>.from(result['caps'] as List),
-        name: deviceName,
-      );
-    }
-  }
-
-  Future<void> _showDeviceActions(
-      BuildContext context, AppState state, Peer peer) async {
+  Widget _deviceRow(BuildContext context, AppState state, Peer peer) {
     final grant = state.trustedDeviceFor(peer.id, peer.pub);
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(grant?.name ?? 'Paired device'),
-        content: Text('Device ID: ${formatId(peer.id)}'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Close')),
-          if (grant?.caps.contains('location') == true)
-            TextButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                  state.connectTo(peer.id, const ['location']);
-                },
-                child: const Text('Live location')),
-          if (grant?.caps.contains('audio') == true)
-            TextButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                  state.connectTo(peer.id, const ['audio']);
-                },
-                child: const Text('Voice communication')),
-          if (grant?.caps.contains('camera') == true)
-            TextButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                  state.connectTo(peer.id, const ['camera']);
-                },
-                child: const Text('Camera')),
-          FilledButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                state.connectTo(peer.id, const ['view', 'control']);
-              },
-              child: const Text('Remote screen')),
-        ],
-      ),
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 6),
+      leading: const CircleAvatar(child: Icon(Icons.smartphone_rounded)),
+      title: Text(state.deviceDisplayName(peer),
+          style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text(
+          '${formatId(peer.id)}\n${grant == null ? 'Asks you every time' : '${grant.caps.length} of ${capNames.length} RDesk permissions'}'),
+      isThreeLine: true,
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => DeviceDetailsPage(state: state, peer: peer),
+      )),
     );
-  }
-
-  String _lastConnectedLabel(int timestamp) {
-    if (timestamp <= 0) return 'Never connected';
-    final date = DateTime.fromMillisecondsSinceEpoch(timestamp).toLocal();
-    return 'Last connected: ${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
   }
 
   Widget _pairingPanel(AppState state, BuildContext context) {
@@ -316,10 +162,6 @@ class _DevicesPageState extends State<DevicesPage> {
         animation: widget.state,
         builder: (context, _) {
           final state = widget.state;
-          final colors = Theme.of(context).colorScheme;
-          final canConnect = state.status == 'online' &&
-              state.host == null &&
-              state.viewer == null;
           return ListView(
             padding: const EdgeInsets.fromLTRB(18, 18, 18, 30),
             children: [
@@ -331,307 +173,33 @@ class _DevicesPageState extends State<DevicesPage> {
                       eyebrow: 'DEVICE MANAGEMENT',
                       title: 'Your devices',
                       subtitle:
-                          'Pair devices you recognize, manage trust and start a remote session.',
+                          'Open a device for its location, actions and permissions.',
                     ),
-                    RDeskPanel(
-                      accent: true,
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: colors.primary.withValues(alpha: .14),
-                              borderRadius: BorderRadius.circular(15),
-                            ),
-                            child: Icon(Icons.verified_user_outlined,
-                                color: colors.primary, size: 24),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                    '${state.paired.length} trusted ${state.paired.length == 1 ? 'device' : 'devices'}',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleLarge
-                                        ?.copyWith(
-                                            fontWeight: FontWeight.w800)),
-                                const SizedBox(height: 3),
-                                Text(
-                                    'Trusted identity is saved locally. Session access still requires approval.',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.copyWith(
-                                            color: colors.onSurfaceVariant)),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    _pairingPanel(state, context),
-                    const SizedBox(height: 4),
                     if (state.paired.isEmpty)
                       const RDeskEmptyState(
                         icon: Icons.devices_other_outlined,
                         title: 'No trusted devices yet',
                         message:
-                            'Your paired devices will appear here. You can still request a one-time connection from Home without pairing.',
+                            'Pair a device below to manage its permissions and see its details.',
                       )
                     else ...[
                       RDeskSectionTitle('Trusted devices',
-                          trailing: Text('${state.paired.length}',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelLarge
-                                  ?.copyWith(
-                                      color: colors.primary,
-                                      fontWeight: FontWeight.w800))),
+                          trailing: Text('${state.paired.length}')),
                       RDeskPanel(
                         padding: EdgeInsets.zero,
-                        child: Column(
-                          children: [
-                            for (var i = 0; i < state.paired.length; i++) ...[
-                              if (i > 0)
-                                Divider(
-                                    height: 1, color: colors.outlineVariant),
-                              Padding(
-                                padding: const EdgeInsets.all(15),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Container(
-                                          width: 44,
-                                          height: 44,
-                                          decoration: BoxDecoration(
-                                            color: colors.primary
-                                                .withValues(alpha: .12),
-                                            borderRadius:
-                                                BorderRadius.circular(14),
-                                          ),
-                                          child: Icon(Icons.smartphone_rounded,
-                                              color: colors.primary),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: InkWell(
-                                            onTap: () => _showDeviceActions(
-                                                context,
-                                                state,
-                                                state.paired[i]),
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  state
-                                                          .trustedDeviceFor(
-                                                              state
-                                                                  .paired[i].id,
-                                                              state.paired[i]
-                                                                  .pub)
-                                                          ?.name ??
-                                                      'Paired device',
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .titleMedium
-                                                      ?.copyWith(
-                                                          fontWeight:
-                                                              FontWeight.w800),
-                                                ),
-                                                const SizedBox(height: 3),
-                                                Text(
-                                                    formatId(
-                                                        state.paired[i].id),
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .bodySmall
-                                                        ?.copyWith(
-                                                            color: colors
-                                                                .onSurfaceVariant)),
-                                                if (state.trustedDeviceFor(
-                                                        state.paired[i].id,
-                                                        state.paired[i].pub)
-                                                    case final grant?) ...[
-                                                  const SizedBox(height: 4),
-                                                  Text(
-                                                      'Unattended · ${grant.caps.join(', ')}',
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .bodySmall
-                                                          ?.copyWith(
-                                                              color: colors
-                                                                  .primary)),
-                                                  Text(
-                                                      _lastConnectedLabel(grant
-                                                          .lastConnectedAt),
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .bodySmall
-                                                          ?.copyWith(
-                                                              color: colors
-                                                                  .onSurfaceVariant)),
-                                                ] else
-                                                  Text(
-                                                    state.hasCameraConsent(
-                                                            state.paired[i].id,
-                                                            state.paired[i].pub)
-                                                        ? 'Paired · remembered camera consent only'
-                                                        : 'Paired · session approval required',
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .bodySmall
-                                                        ?.copyWith(
-                                                            color: colors
-                                                                .onSurfaceVariant),
-                                                  ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                        PopupMenuButton<String>(
-                                          tooltip: 'Device options',
-                                          onSelected: (value) async {
-                                            final peer = state.paired[i];
-                                            if (value == 'copy') {
-                                              await Clipboard.setData(
-                                                  ClipboardData(text: peer.id));
-                                              if (context.mounted)
-                                                ScaffoldMessenger.of(context)
-                                                    .showSnackBar(const SnackBar(
-                                                        content: Text(
-                                                            'Device ID copied')));
-                                            } else if (value == 'revoke') {
-                                              await state
-                                                  .revokeCameraConsent(peer);
-                                            } else if (value == 'remove') {
-                                              await _remove(context, peer);
-                                            }
-                                          },
-                                          itemBuilder: (_) => [
-                                            const PopupMenuItem(
-                                                value: 'copy',
-                                                child: Text('Copy device ID')),
-                                            if (state.hasCameraConsent(
-                                                state.paired[i].id,
-                                                state.paired[i].pub))
-                                              const PopupMenuItem(
-                                                  value: 'revoke',
-                                                  child: Text(
-                                                      'Revoke remembered camera consent')),
-                                            const PopupMenuItem(
-                                                value: 'remove',
-                                                child: Text(
-                                                    'Remove trusted device')),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Builder(builder: (context) {
-                                      final grant = state.trustedDeviceFor(
-                                          state.paired[i].id,
-                                          state.paired[i].pub);
-                                      return Row(
-                                        children: [
-                                          Expanded(
-                                            child: OutlinedButton.icon(
-                                              onPressed: canConnect &&
-                                                      grant?.caps.contains(
-                                                              'camera') ==
-                                                          true
-                                                  ? () => state.connectTo(
-                                                      state.paired[i].id,
-                                                      const ['camera'])
-                                                  : null,
-                                              icon: const Icon(
-                                                  Icons.videocam_outlined),
-                                              label: const Text('Camera'),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: OutlinedButton.icon(
-                                              onPressed: canConnect &&
-                                                      grant?.caps.contains(
-                                                              'location') ==
-                                                          true
-                                                  ? () => state.connectTo(
-                                                      state.paired[i].id,
-                                                      const ['location'])
-                                                  : null,
-                                              icon: const Icon(
-                                                  Icons.location_on_outlined),
-                                              label:
-                                                  const Text('Live location'),
-                                            ),
-                                          ),
-                                        ],
-                                      );
-                                    }),
-                                    const SizedBox(height: 8),
-                                    SizedBox(
-                                      width: double.infinity,
-                                      child: FilledButton.icon(
-                                        onPressed: canConnect
-                                            ? () => state.connectTo(
-                                                state.paired[i].id,
-                                                const ['view', 'control'])
-                                            : null,
-                                        icon: const Icon(
-                                            Icons.cast_connected_rounded),
-                                        label: const Text(
-                                            'Request screen & control'),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    SizedBox(
-                                      width: double.infinity,
-                                      child: OutlinedButton.icon(
-                                        onPressed: state.status == 'online'
-                                            ? () => _manageUnattended(
-                                                context, state, state.paired[i])
-                                            : null,
-                                        icon: Icon(state.trustedDeviceFor(
-                                                    state.paired[i].id,
-                                                    state.paired[i].pub) ==
-                                                null
-                                            ? Icons.verified_user_outlined
-                                            : Icons.shield_outlined),
-                                        label: Text(state.trustedDeviceFor(
-                                                    state.paired[i].id,
-                                                    state.paired[i].pub) ==
-                                                null
-                                            ? 'Enable unattended access'
-                                            : 'Revoke unattended access'),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: Column(
+                            children: [
+                              for (final peer in state.paired)
+                                _deviceRow(context, state, peer),
                             ],
-                          ],
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          'Pairing saves device identity. Unattended access is a separate, explicit permission grant and can be revoked at any time.',
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(color: colors.onSurfaceVariant),
+                          ),
                         ),
                       ),
                     ],
+                    const SizedBox(height: 4),
+                    _pairingPanel(state, context),
                   ],
                 ),
               ),

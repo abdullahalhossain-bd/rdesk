@@ -3,7 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rdesk_app/ui/rdesk_ui.dart';
 
 void main() {
-  testWidgets('RDesk page header keeps its title visible on compact layouts', (tester) async {
+  testWidgets('RDesk page header keeps its title visible on compact layouts',
+      (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -17,7 +18,8 @@ void main() {
             child: RDeskPageHeader(
               title: 'Control centre',
               subtitle: 'Manage your remote sessions.',
-              trailing: RDeskStatusBadge(label: 'ONLINE', color: RDeskTokens.accent),
+              trailing:
+                  RDeskStatusBadge(label: 'ONLINE', color: RDeskTokens.accent),
             ),
           ),
         ),
@@ -28,7 +30,8 @@ void main() {
     expect(find.text('ONLINE'), findsOneWidget);
   });
 
-  testWidgets('RDesk status badge exposes a descriptive semantic label', (tester) async {
+  testWidgets('RDesk status badge exposes a descriptive semantic label',
+      (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
@@ -41,7 +44,8 @@ void main() {
     );
 
     expect(
-      find.byWidgetPredicate((widget) => widget is Semantics && widget.properties.label == 'CONNECTED status'),
+      find.byWidgetPredicate((widget) =>
+          widget is Semantics && widget.properties.label == 'CONNECTED status'),
       findsOneWidget,
     );
   });

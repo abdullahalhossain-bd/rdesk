@@ -25,6 +25,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        RDeskPresenceManager.registerNetworkCallback(this)
+        RDeskPresenceManager.scheduleJob(this)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "rdesk/location")
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { locationSink = events }
@@ -46,7 +48,6 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "stopProjectionService" -> {
-                    stopLocationUpdates()
                     RDeskProjectionService.stopScreenSharing(this)
                     result.success(null)
                 }
@@ -142,6 +143,19 @@ class MainActivity : FlutterActivity() {
                 "tap" -> result.success(svc?.tap(f("x"), f("y")) ?: false)
                 "longPress" -> result.success(svc?.longPress(f("x"), f("y")) ?: false)
                 "swipe" -> result.success(svc?.swipe(f("x1"), f("y1"), f("x2"), f("y2"), (call.argument<Int>("ms") ?: 300).toLong()) ?: false)
+                "savePresenceConfig" -> {
+                    val deviceId = call.argument<String>("deviceId") ?: ""
+                    val baseUrl = call.argument<String>("baseUrl")
+                    RDeskPresenceManager.saveConfig(this, deviceId, baseUrl)
+                    result.success(null)
+                }
+                "clearPresenceConfig" -> {
+                    RDeskPresenceManager.clearConfig(this)
+                    result.success(null)
+                }
+                "getLastLocation" -> {
+                    result.success(RDeskPresenceManager.getLastLocationMap(this))
+                }
                 "nav" -> result.success(svc?.nav(call.argument<String>("a") ?: "") ?: false)
                 "text" -> result.success(svc?.text(call.argument<String>("s") ?: "") ?: false)
                 else -> result.notImplemented()
@@ -226,6 +240,13 @@ class MainActivity : FlutterActivity() {
             stopLocationUpdates()
             val listener = object : LocationListener {
                 override fun onLocationChanged(location: Location) {
+                    RDeskPresenceManager.saveLastLocation(
+                        this@MainActivity,
+                        location.latitude,
+                        location.longitude,
+                        location.accuracy.toDouble(),
+                        location.time
+                    )
                     locationSink?.success(mapOf(
                         "k" to "location",
                         "lat" to location.latitude,
@@ -247,6 +268,13 @@ class MainActivity : FlutterActivity() {
                 try { manager.getLastKnownLocation(provider) } catch (_: SecurityException) { null }
             }.maxByOrNull { it.time }
             if (lastKnown != null) {
+                RDeskPresenceManager.saveLastLocation(
+                    this,
+                    lastKnown.latitude,
+                    lastKnown.longitude,
+                    lastKnown.accuracy.toDouble(),
+                    lastKnown.time
+                )
                 locationSink?.success(mapOf(
                     "k" to "location",
                     "lat" to lastKnown.latitude,

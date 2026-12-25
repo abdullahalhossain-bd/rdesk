@@ -7,13 +7,17 @@ void main() {
   const pubA = 'PrOzKa91OISLJpwKvzcNZ8IBYN35Grs8V-S4L46wHNQ';
   const pubB = 'WQx2hp-57rPe91XZqr-3Rr4vxhRqVgzHZD9ptBhMwz4';
   const sid = '0123456789abcdef0123456789abcdef';
-  const fp = '3A:D0:CF:61:F7:F6:88:1E:1D:AF:45:44:D6:6C:6B:FD:93:92:24:BA:B9:4B:E1:E0:72:08:07:99:2F:2E:C0:56';
-  const sdp = 'v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=fingerprint:sha-256 3A:D0:CF:61:F7:F6:88:1E:1D:AF:45:44:D6:6C:6B:FD:93:92:24:BA:B9:4B:E1:E0:72:08:07:99:2F:2E:C0:56\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n';
-  const sigOffer = 'kOR2K3mMa7wXiFO2ZbCwX6qzoSen6vn-3lPi-6tcK1qeQFFmnOKH6cDYsMCyznnuiSCmR7Ek6PIbD8Maf63oDw';
+  const fp =
+      '3A:D0:CF:61:F7:F6:88:1E:1D:AF:45:44:D6:6C:6B:FD:93:92:24:BA:B9:4B:E1:E0:72:08:07:99:2F:2E:C0:56';
+  const sdp =
+      'v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=fingerprint:sha-256 3A:D0:CF:61:F7:F6:88:1E:1D:AF:45:44:D6:6C:6B:FD:93:92:24:BA:B9:4B:E1:E0:72:08:07:99:2F:2E:C0:56\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n';
+  const sigOffer =
+      'kOR2K3mMa7wXiFO2ZbCwX6qzoSen6vn-3lPi-6tcK1qeQFFmnOKH6cDYsMCyznnuiSCmR7Ek6PIbD8Maf63oDw';
 
   test('deviceId and fingerprint match the Node implementation', () {
     expect(deviceIdFromPub(pubA), '378284061');
-    expect(fingerprintOfPub(pubA), '8a255e253b8d921dab373a30b50eb026298e0a0c2e58082f1c631d133b486593');
+    expect(fingerprintOfPub(pubA),
+        '8a255e253b8d921dab373a30b50eb026298e0a0c2e58082f1c631d133b486593');
   });
 
   test('device identity and capability validation reject mismatches', () {
@@ -31,20 +35,40 @@ void main() {
     expect(isValidCapabilities(['view', 'admin']), isFalse);
   });
 
-  test('unattended access excludes screen capture and control', () {
-    expect(isValidUnattendedCapabilities(['camera']), isTrue);
-    expect(isValidUnattendedCapabilities(['location', 'audio']), isTrue);
-    expect(isValidUnattendedCapabilities(['files']), isTrue);
-    expect(isValidUnattendedCapabilities(['view']), isFalse);
-    expect(isValidUnattendedCapabilities(['view', 'control']), isFalse);
-    expect(isValidUnattendedCapabilities(['control']), isFalse);
-    expect(isValidUnattendedCapabilities(['clipboard']), isFalse);
+  test('Screen Watch and Screen Control are independent permissions', () {
+    expect(isAllowedByGrant(['view'], ['view']), isTrue);
+    expect(isAllowedByGrant(['view', 'control'], ['view']), isFalse);
+    expect(isAllowedByGrant(['view', 'control'], ['control']), isTrue);
+    expect(isAllowedByGrant(['view'], ['control']), isFalse);
+    expect(isAllowedByGrant(['camera', 'audio'], ['camera']), isFalse);
+    expect(isAllowedByGrant([], ['camera']), isFalse);
   });
 
-  test('one-time sessions allow unpaired peers but preserve paired key pins', () {
+  test('saved permissions reject unknown, duplicate and empty sets', () {
+    expect(isValidGrantCapabilities(capNames), isTrue);
+    expect(isValidGrantCapabilities(['control']), isTrue);
+    expect(isValidGrantCapabilities(['clipboard']), isFalse);
+    expect(isValidGrantCapabilities(['view', 'view']), isFalse);
+    expect(isValidGrantCapabilities(<String>[]), isFalse);
+  });
+
+  test('requests leave out extras the other phone did not allow', () {
+    expect(sessionCapsFor(SessionMode.watch), ['view', 'audio']);
+    expect(sessionCapsFor(SessionMode.watch, remoteGrant: ['view']), ['view']);
+    expect(sessionCapsFor(SessionMode.control, remoteGrant: capNames),
+        ['view', 'control', 'audio']);
+    expect(sessionCapsFor(SessionMode.location), ['location']);
+    for (final mode in SessionMode.values) {
+      expect(isValidCapabilities(sessionCapsFor(mode, files: true)), isTrue);
+    }
+  });
+
+  test('one-time sessions allow unpaired peers but preserve paired key pins',
+      () {
     expect(isPinnedPeerKeyAllowed(pinnedPub: null, presentedPub: pubA), isTrue);
     expect(isPinnedPeerKeyAllowed(pinnedPub: pubA, presentedPub: pubA), isTrue);
-    expect(isPinnedPeerKeyAllowed(pinnedPub: pubA, presentedPub: pubB), isFalse);
+    expect(
+        isPinnedPeerKeyAllowed(pinnedPub: pubA, presentedPub: pubB), isFalse);
   });
 
   test('SAS matches and is symmetric', () {
@@ -53,18 +77,30 @@ void main() {
   });
 
   test('Node-made auth signature verifies in Dart', () async {
-    expect(await verifySig(pubA, authMessage('nonce123'), 'eodonYAec0FSSS0FtU7LeVV3JGR9iYAxdVcPs61_CBdD3Z9wogbJ0CpugWKmpvxkq9U0ODDJCnhM-nGRqsO5DQ'), isTrue);
-    expect(await verifySig(pubA, authMessage('nonce124'), 'eodonYAec0FSSS0FtU7LeVV3JGR9iYAxdVcPs61_CBdD3Z9wogbJ0CpugWKmpvxkq9U0ODDJCnhM-nGRqsO5DQ'), isFalse);
+    expect(
+        await verifySig(pubA, authMessage('nonce123'),
+            'eodonYAec0FSSS0FtU7LeVV3JGR9iYAxdVcPs61_CBdD3Z9wogbJ0CpugWKmpvxkq9U0ODDJCnhM-nGRqsO5DQ'),
+        isTrue);
+    expect(
+        await verifySig(pubA, authMessage('nonce124'),
+            'eodonYAec0FSSS0FtU7LeVV3JGR9iYAxdVcPs61_CBdD3Z9wogbJ0CpugWKmpvxkq9U0ODDJCnhM-nGRqsO5DQ'),
+        isFalse);
   });
 
   test('Node-signed SDP offer verifies; tampering is rejected', () async {
     final m = {'sdp': sdp, 'fp': fp, 'sig': sigOffer};
     expect(await verifySignedSdp(pubA, sid, 'offer', m), isTrue);
-    expect(await verifySignedSdp(pubA, sid, 'answer', m), isFalse); // wrong kind
+    expect(
+        await verifySignedSdp(pubA, sid, 'answer', m), isFalse); // wrong kind
     expect(await verifySignedSdp(pubB, sid, 'offer', m), isFalse); // wrong key
-    expect(await verifySignedSdp(pubA, 'other', 'offer', m), isFalse); // wrong session
-    final evil = sdp.replaceFirst(fp.substring(0, 2), fp.substring(0, 2) == 'AA' ? 'BB' : 'AA');
-    expect(await verifySignedSdp(pubA, sid, 'offer', {'sdp': evil, 'fp': fp, 'sig': sigOffer}), isFalse);
+    expect(await verifySignedSdp(pubA, 'other', 'offer', m),
+        isFalse); // wrong session
+    final evil = sdp.replaceFirst(
+        fp.substring(0, 2), fp.substring(0, 2) == 'AA' ? 'BB' : 'AA');
+    expect(
+        await verifySignedSdp(
+            pubA, sid, 'offer', {'sdp': evil, 'fp': fp, 'sig': sigOffer}),
+        isFalse);
   });
 
   test('Dart identity round-trips: seed restore, sign, verify', () async {

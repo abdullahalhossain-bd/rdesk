@@ -6,14 +6,7 @@ import 'package:cryptography/cryptography.dart';
 
 typedef Json = Map<String, dynamic>;
 
-const capNames = [
-  'view',
-  'control',
-  'files',
-  'camera',
-  'location',
-  'audio'
-];
+const capNames = ['view', 'control', 'files', 'camera', 'location', 'audio'];
 
 String b64u(List<int> b) => base64Url.encode(b).replaceAll('=', '');
 List<int> unb64u(String s) => base64Url.decode(base64Url.normalize(s));
@@ -67,12 +60,49 @@ bool isValidCapabilities(Object? value, {bool requireVideo = false}) {
   return true;
 }
 
-/// Unattended access must never bypass Android's fresh MediaProjection consent.
-/// Keep this list aligned with the signaling Worker.
-bool isValidUnattendedCapabilities(Object? value) {
-  if (!isValidCapabilities(value)) return false;
-  final caps = (value as List).cast<String>();
-  return !caps.contains('view') && !caps.contains('control');
+/// Permissions a host may save for a trusted device. Unlike session
+/// capabilities, `control` does not imply `view`: Screen Watch and Screen
+/// Control are two independent switches.
+/// Keep this and [isAllowedByGrant] aligned with the signaling Worker.
+bool isValidGrantCapabilities(Object? value) =>
+    value is List &&
+    value.isNotEmpty &&
+    value.every((cap) => cap is String && capNames.contains(cap)) &&
+    value.toSet().length == value.length;
+
+/// Whether a session may start without a new in-app prompt.
+/// A control session is `view` + `control` and needs only the control switch.
+/// A watch session is `view` without `control` and needs the watch switch.
+bool isAllowedByGrant(List<String> requested, List<String> granted) =>
+    requested.isNotEmpty &&
+    requested.every((cap) =>
+        granted.contains(cap) ||
+        (cap == 'view' &&
+            requested.contains('control') &&
+            granted.contains('control')));
+
+/// What the viewer asked to do with the other phone.
+enum SessionMode { watch, control, camera, location }
+
+/// Capabilities to request for [mode]. [remoteGrant] is what the other phone
+/// saved for us, or null when we have no saved trust there. Extras that were
+/// not granted are left out so that a trusted session stays prompt-free.
+List<String> sessionCapsFor(
+  SessionMode mode, {
+  List<String>? remoteGrant,
+  bool files = false,
+}) {
+  bool extra(String cap) => remoteGrant == null || remoteGrant.contains(cap);
+  return [
+    ...switch (mode) {
+      SessionMode.watch => ['view'],
+      SessionMode.control => ['view', 'control'],
+      SessionMode.camera => ['camera'],
+      SessionMode.location => ['location'],
+    },
+    if (mode != SessionMode.location && extra('audio')) 'audio',
+    if (files && extra('files')) 'files',
+  ];
 }
 
 /// Allows an unpaired one-time session, but never accepts a changed key

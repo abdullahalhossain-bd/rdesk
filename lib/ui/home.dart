@@ -1,5 +1,3 @@
-import 'dart:ui' show FontFeature;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -17,18 +15,36 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final _id = TextEditingController();
-  final _caps = <String>{'view', 'control'};
+  SessionMode _mode = SessionMode.watch;
+  bool _files = false;
+  bool _connectInFlight = false;
 
-  static const _capsInfo = {
-    'view': ('Screen', Icons.screen_share_outlined),
-    'control': ('Control', Icons.touch_app_outlined),
-    'files': ('Files', Icons.folder_outlined),
-    'clipboard': ('Clipboard', Icons.content_paste_rounded),
-    'camera': ('Camera', Icons.videocam_outlined),
-  };
+  void _onState() {
+    final state = widget.state;
+    if (_connectInFlight &&
+        state.outgoingTarget == null &&
+        state.host == null &&
+        state.viewer == null &&
+        mounted) {
+      setState(() => _connectInFlight = false);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.state.addListener(_onState);
+  }
+
+  Color get _modeColor => switch (_mode) {
+        SessionMode.watch => RDeskTokens.watch,
+        SessionMode.control => RDeskTokens.control,
+        _ => RDeskTokens.accent,
+      };
 
   @override
   void dispose() {
+    widget.state.removeListener(_onState);
     _id.dispose();
     super.dispose();
   }
@@ -342,7 +358,7 @@ class _HomePageState extends State<HomePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const RDeskSectionTitle('Connect to a device'),
-            Text('Enter the device ID and choose what you need access to.',
+            Text('Enter the device ID and choose what you want to do.',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant)),
             const SizedBox(height: 14),
@@ -362,44 +378,84 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             const SizedBox(height: 15),
-            Text('REQUESTED ACCESS',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.1,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 7,
-              runSpacing: 7,
-              children: [
-                for (final entry in _capsInfo.entries)
-                  FilterChip(
-                    avatar: Icon(entry.value.$2, size: 16),
-                    label: Text(entry.value.$1),
-                    selected: _caps.contains(entry.key),
-                    onSelected: (selected) => setState(() {
-                      if (selected) {
-                        _caps.add(entry.key);
-                      } else {
-                        _caps.remove(entry.key);
-                      }
-                    }),
-                  ),
-              ],
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<SessionMode>(
+                showSelectedIcon: false,
+                style: SegmentedButton.styleFrom(
+                  selectedBackgroundColor: _modeColor.withValues(alpha: .2),
+                  selectedForegroundColor: _modeColor,
+                ),
+                segments: const [
+                  ButtonSegment(
+                      value: SessionMode.watch,
+                      icon: Icon(Icons.visibility_outlined),
+                      label: Text('Watch')),
+                  ButtonSegment(
+                      value: SessionMode.control,
+                      icon: Icon(Icons.touch_app_outlined),
+                      label: Text('Control')),
+                  ButtonSegment(
+                      value: SessionMode.camera,
+                      icon: Icon(Icons.videocam_outlined),
+                      label: Text('Camera')),
+                ],
+                selected: {_mode},
+                onSelectionChanged: (value) =>
+                    setState(() => _mode = value.first),
+              ),
             ),
-            const SizedBox(height: 15),
+            const SizedBox(height: 4),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Also allow file transfer'),
+              value: _files,
+              onChanged: (value) => setState(() => _files = value),
+            ),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: online
+                onPressed: online &&
+                        !_connectInFlight &&
+                        state.outgoingTarget == null &&
+                        state.host == null &&
+                        state.viewer == null
                     ? () {
                         FocusScope.of(context).unfocus();
-                        state.connectTo(_id.text,
-                            _caps.isEmpty ? const ['view'] : _caps.toList());
+                        setState(() => _connectInFlight = true);
+                        final target = _id.text.replaceAll(RegExp(r'\D'), '');
+                        final peer = state.paired
+                            .where((p) => p.id == target)
+                            .firstOrNull;
+                        state.connectTo(
+                          target,
+                          sessionCapsFor(
+                            _mode,
+                            remoteGrant: peer == null
+                                ? null
+                                : state.remoteGrantFor(peer.id, peer.pub),
+                            files: _files,
+                          ),
+                        );
+                        if (state.outgoingTarget == null && mounted) {
+                          setState(() => _connectInFlight = false);
+                        }
                       }
                     : null,
-                icon: const Icon(Icons.link_rounded),
-                label: const Text('Request secure connection'),
+                icon: state.outgoingTarget != null
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.link_rounded),
+                label: Text(state.outgoingTarget != null
+                    ? 'Connecting…'
+                    : switch (_mode) {
+                        SessionMode.control => 'Request Screen Control',
+                        SessionMode.camera => 'Request camera',
+                        _ => 'Request Screen Watch',
+                      }),
               ),
             ),
             if (!online) ...[

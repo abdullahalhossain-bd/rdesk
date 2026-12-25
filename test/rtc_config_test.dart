@@ -8,7 +8,9 @@ void main() {
     expect(servers, hasLength(1));
     expect(
       servers.first,
-      {'urls': ['stun:stun.l.google.com:19302']},
+      {
+        'urls': ['stun:stun.l.google.com:19302']
+      },
     );
   });
 

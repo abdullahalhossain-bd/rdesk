@@ -14,6 +14,10 @@ abstract final class RDeskTokens {
   static const warning = Color(0xFFE6B65C);
   static const danger = Color(0xFFE17878);
 
+  /// Screen Watch (look only) and Screen Control (touch) never share a colour.
+  static const watch = Color(0xFF7DB7FF);
+  static const control = warning;
+
   static const space1 = 4.0;
   static const space2 = 8.0;
   static const space3 = 12.0;
@@ -317,3 +321,14 @@ class RDeskPageBody extends StatelessWidget {
         ),
       );
 }
+
+/// User-facing name of a session capability or saved permission.
+String capLabel(String cap) => switch (cap) {
+      'view' => 'Screen Watch',
+      'control' => 'Screen Control',
+      'camera' => 'Camera',
+      'location' => 'Location',
+      'audio' => 'Microphone',
+      'files' => 'File transfer',
+      _ => cap,
+    };

@@ -56,3 +56,7 @@ key.properties
 
 # Widget Preview related
 .widget_preview/
+
+android/app/build/
+*.apk
+

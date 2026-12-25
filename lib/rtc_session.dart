@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'file_transfer.dart';
 import 'native.dart';
@@ -16,7 +17,9 @@ Map<String, dynamic> rtcConfig(Json? turn) {
   final username = turn?['username'];
   final credential = turn?['credential'];
   final iceServers = <Map<String, dynamic>>[
-    const {'urls': ['stun:stun.l.google.com:19302']},
+    const {
+      'urls': ['stun:stun.l.google.com:19302']
+    },
     if (turnUrls.isNotEmpty &&
         username is String &&
         username.isNotEmpty &&
@@ -50,12 +53,9 @@ abstract class RtcSession {
         return;
       }
       _queuedMessages++;
-      _chain = _chain
-          .then((_) => _handle(m))
-          .whenComplete(() {
-            _queuedMessages--;
-          })
-          .catchError((Object e) => end('error: $e'));
+      _chain = _chain.then((_) => _handle(m)).whenComplete(() {
+        _queuedMessages--;
+      }).catchError((Object e) => end('error: $e'));
     });
   }
   final SignalingClient sig;
@@ -87,6 +87,7 @@ abstract class RtcSession {
       if (event.track.kind == 'audio') {
         _remoteAudioTrack = event.track;
         event.track.enabled = true;
+        unawaited(Helper.setSpeakerphoneOn(true).catchError((_) {}));
       }
     };
     p.onIceCandidate = (c) {
@@ -147,7 +148,21 @@ abstract class RtcSession {
 
   Future<void> onSdp(String kind, Json m);
 
+  bool _voiceBusy = false;
+
+  /// Ignores taps while a previous switch is still in progress, so a double tap
+  /// cannot open two captures.
   Future<void> setVoiceEnabled(bool enabled) async {
+    if (_voiceBusy) return;
+    _voiceBusy = true;
+    try {
+      await _setVoice(enabled);
+    } finally {
+      _voiceBusy = false;
+    }
+  }
+
+  Future<void> _setVoice(bool enabled) async {
     if (!caps.contains('audio'))
       throw StateError('This session does not include voice communication');
     if (ended || enabled == voiceEnabled.value) return;
@@ -190,7 +205,14 @@ abstract class RtcSession {
       if (sender == null)
         throw StateError(
             'This session did not negotiate a two-way audio channel');
+      track.enabled = true;
       await sender.replaceTrack(track);
+      try {
+        await Helper.setMicrophoneMute(false, track);
+      } catch (_) {}
+      try {
+        await Helper.setSpeakerphoneOn(true);
+      } catch (_) {}
       await Native.setMicrophoneSharing(true);
       _voiceCapture = capture;
       _remoteAudioTrack?.enabled = true;
@@ -288,12 +310,39 @@ abstract class RtcSession {
 
 // ===================== HOST (shares its screen) =====================
 class HostSession extends RtcSession {
+  // Keeps a user-approved MediaProjection track alive inside the foreground
+  // service across back-to-back sessions so the user only taps "Start now"
+  // once while casting remains active. Call releaseSharedScreenCapture() to
+  // explicitly stop the foreground service and release the OS capture token.
+  static MediaStream? _sharedScreenCapture;
+  static MediaStreamTrack? _sharedScreenTrack;
+  static bool _sharedServiceRunning = false;
+
+  static Future<void> releaseSharedScreenCapture() async {
+    final track = _sharedScreenTrack;
+    final capture = _sharedScreenCapture;
+    _sharedScreenTrack = null;
+    _sharedScreenCapture = null;
+    _sharedServiceRunning = false;
+    try {
+      await track?.stop();
+    } catch (_) {}
+    try {
+      await capture?.dispose();
+    } catch (_) {}
+    try {
+      await Native.stopProjectionService();
+    } catch (_) {}
+  }
+
   HostSession(super.sig, super.identity, super.sessionId, super.peerPub,
-      super.caps, super.onEnded, {this.onDiagnostic});
+      super.caps, super.onEnded,
+      {this.onDiagnostic});
 
   final void Function(String message)? onDiagnostic;
 
   MediaStream? _screenCapture, _cameraCapture, _screenStream, _cameraStream;
+  final Set<String> _screenTrackIds = {};
   final captureReady = ValueNotifier<bool>(false);
   final screenReady = ValueNotifier<bool>(false);
   final cameraReady = ValueNotifier<bool>(false);
@@ -357,7 +406,7 @@ class HostSession extends RtcSession {
         if (ch.label == 'ctl') {
           ctl = ch;
           ch.onMessage = _onCtl;
-          ch.onDataChannelState = (state) {
+          void shareWhenOpen(RTCDataChannelState? state) {
             if (state == RTCDataChannelState.RTCDataChannelOpen &&
                 caps.contains('location') &&
                 !locationSharing.value) {
@@ -365,7 +414,10 @@ class HostSession extends RtcSession {
                 debugPrint('RDesk live location startup failed: $error');
               }));
             }
-          };
+          }
+
+          ch.onDataChannelState = shareWhenOpen;
+          shareWhenOpen(ch.state);
         } else if (ch.label == 'file') {
           files = FileTransfer(ch, allowed: caps.contains('files'));
         }
@@ -374,34 +426,59 @@ class HostSession extends RtcSession {
           Timer.periodic(const Duration(seconds: 1), (_) => _msgCount = 0);
       // Independent captures: camera failure does not interrupt screen control.
       if (caps.contains('view')) {
-        final granted = await Helper.requestCapturePermission();
-        if (ended) return;
-        if (!granted) throw StateError('Screen capture permission was denied');
-        await Native.startProjectionService();
-        if (ended) return;
-        final capture = await navigator.mediaDevices
-            .getDisplayMedia({'video': true, 'audio': false});
-        if (ended) {
-          for (final track in capture.getTracks()) {
-            try {
-              await track.stop();
-            } catch (_) {}
+        if (_sharedScreenCapture != null && _sharedScreenTrack != null) {
+          _screenCapture = _sharedScreenCapture;
+          _sharedScreenTrack!.enabled = true;
+          _sharedScreenTrack!.onEnded = () {
+            unawaited(HostSession.releaseSharedScreenCapture());
+            if (!ended) end('capture_stopped');
+          };
+          if (!_sharedServiceRunning) {
+            await Native.startProjectionService();
+            _sharedServiceRunning = true;
           }
-          await capture.dispose();
-          return;
+        } else {
+          final granted = await Helper.requestCapturePermission();
+          if (ended) return;
+          if (!granted)
+            throw StateError('Screen capture permission was denied');
+          await Native.startProjectionService();
+          _sharedServiceRunning = true;
+          if (ended) return;
+          final capture = await navigator.mediaDevices
+              .getDisplayMedia({'video': true, 'audio': false});
+          if (ended) {
+            for (final track in capture.getTracks()) {
+              try {
+                await track.stop();
+              } catch (_) {}
+            }
+            await capture.dispose();
+            await HostSession.releaseSharedScreenCapture();
+            return;
+          }
+          _sharedScreenCapture = capture;
+          final videoTracks = capture.getVideoTracks();
+          _sharedScreenTrack =
+              videoTracks.isNotEmpty ? videoTracks.first : null;
+          _screenCapture = capture;
         }
-        _screenCapture = capture;
         _screenStream = await createLocalMediaStream('rdesk-screen');
         if (ended) {
           await _screenStream?.dispose();
           _screenStream = null;
-          await _screenCapture?.dispose();
+          if (_sharedScreenTrack != null) {
+            _sharedScreenTrack!.enabled = false;
+          }
           _screenCapture = null;
           return;
         }
         for (final track in _screenCapture!.getVideoTracks()) {
           await _screenStream!.addTrack(track);
-          track.onEnded = () => end('capture_stopped');
+          track.onEnded = () {
+            unawaited(HostSession.releaseSharedScreenCapture());
+            if (!ended) end('capture_stopped');
+          };
         }
         screenReady.value = _screenStream!.getVideoTracks().isNotEmpty;
       }
@@ -510,14 +587,23 @@ class HostSession extends RtcSession {
     }
     await setRemote(m['sdp'] as String, 'offer');
     if (caps.contains('audio')) {
-      final audioTransceiver = (await pc!.getTransceivers())
-          .where((transceiver) => transceiver.receiver.track?.kind == 'audio')
+      final transceivers = await pc!.getTransceivers();
+      final audioTransceiver = transceivers
+          .where((transceiver) =>
+              transceiver.receiver.track?.kind == 'audio' ||
+              transceiver.sender.track?.kind == 'audio')
           .firstOrNull;
+      // The offer creates a receive-only transceiver here by default; without
+      // this the host microphone can never be heard by the viewer.
+      await audioTransceiver?.setDirection(TransceiverDirection.SendRecv);
       _voiceSender = audioTransceiver?.sender;
     }
     if (_screenStream != null) {
       for (final track in _screenStream!.getVideoTracks()) {
-        await pc!.addTrack(track, _screenStream!);
+        final sender = await pc!.addTrack(track, _screenStream!);
+        final trackId = track.id;
+        if (trackId != null) _screenTrackIds.add(trackId);
+        await _configureInitialScreenSender(sender);
       }
     }
     if (_cameraStream != null) {
@@ -525,6 +611,7 @@ class HostSession extends RtcSession {
         await pc!.addTrack(track, _cameraStream!);
       }
     }
+    await _preferVp8ForScreenTransceivers();
     final answer = await pc!.createAnswer();
     await pc!.setLocalDescription(answer);
     await sig.sendSdp(identity, sessionId, 'answer', answer.sdp!);
@@ -538,6 +625,14 @@ class HostSession extends RtcSession {
         if (!caps.contains('camera')) return;
         final track = _cameraStream?.getVideoTracks().firstOrNull;
         if (track != null) unawaited(_switchCamera(track));
+        return;
+      }
+      if (j['k'] == 'quality') {
+        final mode = j['mode'];
+        if (mode is String &&
+            const ['low', 'balanced', 'high'].contains(mode)) {
+          unawaited(_applyVideoQuality(mode));
+        }
         return;
       }
       if (!_controlOn) return;
@@ -561,6 +656,11 @@ class HostSession extends RtcSession {
         case 'text':
           final s = j['s'];
           if (s is String && s.length <= 1000) Native.text(s);
+        case 'clipboard':
+          final text = j['text'];
+          if (text is String && text.isNotEmpty && text.length <= 65536) {
+            unawaited(Clipboard.setData(ClipboardData(text: text)));
+          }
       }
     } catch (_) {/* malformed input is dropped */}
   }
@@ -571,6 +671,80 @@ class HostSession extends RtcSession {
     } catch (e) {
       debugPrint('RDesk camera switch failed: $e');
     }
+  }
+
+  Future<void> _configureInitialScreenSender(RTCRtpSender sender) async {
+    try {
+      final params = sender.parameters;
+      params.degradationPreference =
+          RTCDegradationPreference.MAINTAIN_RESOLUTION;
+      for (final encoding in params.encodings ?? const <RTCRtpEncoding>[]) {
+        encoding.maxBitrate = 1500000;
+        encoding.maxFramerate = 24;
+      }
+      await sender.setParameters(params);
+    } catch (_) {
+      // Encoding parameter support varies by platform/device.
+    }
+  }
+
+  Future<void> _preferVp8ForScreenTransceivers() async {
+    try {
+      final capabilities = await getRtpSenderCapabilities('video');
+      final vp8 = (capabilities.codecs ?? const <RTCRtpCodecCapability>[])
+          .where((codec) => codec.mimeType.toLowerCase().contains('vp8'))
+          .toList();
+      if (vp8.isEmpty) return;
+      final rest = (capabilities.codecs ?? const <RTCRtpCodecCapability>[])
+          .where((codec) => !codec.mimeType.toLowerCase().contains('vp8'))
+          .toList();
+      for (final transceiver in await pc!.getTransceivers()) {
+        final track = transceiver.sender.track;
+        if (track != null && _screenTrackIds.contains(track.id)) {
+          await transceiver.setCodecPreferences([...vp8, ...rest]);
+        }
+      }
+    } catch (_) {
+      // Codec preference APIs are not supported by every flutter_webrtc target.
+    }
+  }
+
+  /// Dynamically adjusts WebRTC video encoding parameters without dropping the session.
+  Future<void> _applyVideoQuality(String mode) async {
+    final peer = pc;
+    if (peer == null || ended) return;
+    final (int maxBitrate, int maxFps, double scaleDown) = switch (mode) {
+      'low' => (600000, 15, 2.0),
+      'high' => (3500000, 30, 1.0),
+      _ => (1500000, 24, 1.0),
+    };
+    try {
+      final senders = await peer.getSenders();
+      for (final sender in senders) {
+        final track = sender.track;
+        if (track == null || track.kind != 'video') continue;
+        if (!_screenTrackIds.contains(track.id)) continue;
+        final params = sender.parameters;
+        final encodings = params.encodings;
+        if (encodings == null || encodings.isEmpty) continue;
+        for (final enc in encodings) {
+          enc.maxBitrate = maxBitrate;
+          enc.maxFramerate = maxFps;
+          enc.scaleResolutionDownBy = scaleDown;
+        }
+        await sender.setParameters(params);
+      }
+    } catch (e) {
+      debugPrint('RDesk quality update failed ($mode): $e');
+    }
+  }
+
+  void sendClipboard(String text) {
+    if (text.isEmpty || text.length > 65536) return;
+    if (ctl?.state != RTCDataChannelState.RTCDataChannelOpen) return;
+    ctl!.send(RTCDataChannelMessage(
+      jsonEncode({'k': 'clipboard', 'text': text}),
+    ));
   }
 
   Future<void> stopCamera() async {
@@ -616,17 +790,38 @@ class HostSession extends RtcSession {
     try {
       await Native.setCameraSharing(false);
     } catch (_) {}
-    try {
-      await Native.stopProjectionService();
-    } catch (_) {
-      // The Android service may already have stopped with the app/activity.
+    // Pause and retain the user-approved MediaProjection track inside the
+    // foreground service so subsequent sessions do not re-prompt until the
+    // user stops sharing or Android revokes the projection.
+    if (_screenCapture != null &&
+        identical(_screenCapture, _sharedScreenCapture)) {
+      try {
+        _sharedScreenTrack?.enabled = false;
+      } catch (_) {}
+      if (_sharedScreenTrack != null) {
+        _sharedScreenTrack!.onEnded = () {
+          unawaited(HostSession.releaseSharedScreenCapture());
+        };
+      }
+    } else {
+      try {
+        await Native.stopProjectionService();
+      } catch (_) {
+        // The Android service may already have stopped with the app/activity.
+      }
+      for (final stream in [_screenStream, _screenCapture]) {
+        for (final track in stream?.getTracks() ?? <MediaStreamTrack>[]) {
+          try {
+            await track.stop();
+          } catch (_) {}
+        }
+        try {
+          await stream?.dispose();
+        } catch (_) {}
+      }
     }
-    for (final stream in [
-      _screenStream,
-      _cameraStream,
-      _screenCapture,
-      _cameraCapture
-    ]) {
+    // Always stop and dispose per-session camera resources cleanly.
+    for (final stream in [_cameraStream, _cameraCapture]) {
       for (final track in stream?.getTracks() ?? <MediaStreamTrack>[]) {
         try {
           await track.stop();
@@ -660,6 +855,7 @@ class ViewerSession extends RtcSession {
   final hasScreenTrack = ValueNotifier<bool>(false);
   final hasCameraTrack = ValueNotifier<bool>(false);
   final remoteLocation = ValueNotifier<LiveLocation?>(null);
+  final streamPreset = ValueNotifier<String>('balanced');
 
   Future<void> start(Json? turn) async {
     try {
@@ -691,6 +887,7 @@ class ViewerSession extends RtcSession {
         if (e.track.kind == 'audio') {
           _remoteAudioTrack = e.track;
           e.track.enabled = true;
+          unawaited(Helper.setSpeakerphoneOn(true).catchError((_) {}));
           return;
         }
         if (e.track.kind != 'video') return;
@@ -791,6 +988,29 @@ class ViewerSession extends RtcSession {
     ctl!.send(RTCDataChannelMessage(jsonEncode({'k': 'cameraSwitch'})));
   }
 
+  /// Switches the remote host stream preset ('low', 'balanced', 'high').
+  void setStreamQuality(String mode) {
+    if (!const ['low', 'balanced', 'high'].contains(mode)) return;
+    streamPreset.value = mode;
+    if (ctl?.state != RTCDataChannelState.RTCDataChannelOpen) return;
+    ctl!.send(
+        RTCDataChannelMessage(jsonEncode({'k': 'quality', 'mode': mode})));
+  }
+
+  /// Sends local clipboard text to the remote device over the encrypted ctl channel.
+  bool sendClipboard(String text) {
+    if (!canControl ||
+        text.isEmpty ||
+        text.length > 65536 ||
+        ctl?.state != RTCDataChannelState.RTCDataChannelOpen) {
+      return false;
+    }
+    ctl!.send(RTCDataChannelMessage(
+      jsonEncode({'k': 'clipboard', 'text': text}),
+    ));
+    return true;
+  }
+
   @override
   Future<void> onClose() async {
     _connectTimeout?.cancel();
@@ -808,5 +1028,6 @@ class ViewerSession extends RtcSession {
     hasScreenTrack.dispose();
     hasCameraTrack.dispose();
     remoteLocation.dispose();
+    streamPreset.dispose();
   }
 }

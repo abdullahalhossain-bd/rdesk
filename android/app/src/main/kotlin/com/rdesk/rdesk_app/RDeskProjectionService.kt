@@ -3,11 +3,15 @@ package com.rdesk.rdesk_app
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 
 class RDeskProjectionService : Service() {
     companion object {
@@ -17,6 +21,7 @@ class RDeskProjectionService : Service() {
         private const val PREF_CAMERA_PREPARED = "trusted_camera_prepared"
         private const val PREF_LOCATION_PREPARED = "trusted_location_prepared"
         private const val PREF_MICROPHONE_PREPARED = "trusted_microphone_prepared"
+        const val ACTION_STOP_STANDBY = "com.rdesk.rdesk_app.ACTION_STOP_STANDBY"
         private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         @Volatile private var pendingStart: ((String?) -> Unit)? = null
         @Volatile private var screenSharing = false
@@ -338,6 +343,55 @@ class RDeskProjectionService : Service() {
         }
     }
 
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+
+    private fun acquireLocks() {
+        try {
+            if (wakeLock == null) {
+                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RDesk:StandbyWakeLock").apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (wakeLock?.isHeld == false) {
+                wakeLock?.acquire()
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("RDesk", "WakeLock acquire failed", e)
+        }
+        try {
+            if (wifiLock == null) {
+                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    @Suppress("DEPRECATION")
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                wifiLock = wm.createWifiLock(mode, "RDesk:StandbyWifiLock").apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (wifiLock?.isHeld == false) {
+                wifiLock?.acquire()
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("RDesk", "WifiLock acquire failed", e)
+        }
+    }
+
+    private fun releaseLocks() {
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (_: Exception) {}
+        wakeLock = null
+        try {
+            if (wifiLock?.isHeld == true) wifiLock?.release()
+        } catch (_: Exception) {}
+        wifiLock = null
+    }
+
     override fun onCreate() {
         super.onCreate()
         cameraPrepared = getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
@@ -360,6 +414,25 @@ class RDeskProjectionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         appContext = applicationContext
+        if (intent?.action == ACTION_STOP_STANDBY) {
+            screenSharing = false
+            locationSharing = false
+            microphoneSharing = false
+            cameraSharing = false
+            cameraPrepared = false
+            locationPrepared = false
+            microphonePrepared = false
+            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(PREF_CAMERA_PREPARED, false)
+                .putBoolean(PREF_LOCATION_PREPARED, false)
+                .putBoolean(PREF_MICROPHONE_PREPARED, false)
+                .apply()
+            releaseLocks()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         cameraPrepared = cameraPrepared || getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE).getBoolean(PREF_CAMERA_PREPARED, false)
         locationPrepared = locationPrepared || getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE).getBoolean(PREF_LOCATION_PREPARED, false)
         microphonePrepared = microphonePrepared || getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE).getBoolean(PREF_MICROPHONE_PREPARED, false)
@@ -387,6 +460,9 @@ class RDeskProjectionService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        if (cameraPrepared || locationPrepared || microphonePrepared || screenSharing || cameraSharing || locationSharing || microphoneSharing) {
+            acquireLocks()
+        }
         callback?.invoke(null)
         return if (cameraPrepared || locationPrepared || microphonePrepared) START_STICKY else START_NOT_STICKY
     }
@@ -413,13 +489,31 @@ class RDeskProjectionService : Service() {
                 "${preparedSources.joinToString().replaceFirstChar { it.uppercase() }} standby ready for trusted sessions"
             } else "$activeDetail · Trusted standby ready"
         } else activeDetail
+        val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPending = PendingIntent.getActivity(this, 0, openIntent, piFlags)
+        val stopIntent = Intent(this, RDeskProjectionService::class.java).apply {
+            action = ACTION_STOP_STANDBY
+        }
+        val stopPending = PendingIntent.getService(this, 1, stopIntent, piFlags)
         val notification: Notification =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Notification.Builder(this, CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.ic_menu_view)
-                    .setContentTitle("RDesk active session")
+                    .setContentTitle("RDesk standby & sharing")
                     .setContentText(detail)
                     .setOngoing(true)
+                    .setContentIntent(openPending)
+                    .addAction(
+                        Notification.Action.Builder(
+                            null,
+                            "Stop",
+                            stopPending
+                        ).build()
+                    )
                     .setCategory(Notification.CATEGORY_SERVICE)
                     .build()
             } else {
@@ -458,6 +552,7 @@ class RDeskProjectionService : Service() {
     }
 
     override fun onDestroy() {
+        releaseLocks()
         screenSharing = false
         locationSharing = false
         microphoneSharing = false
